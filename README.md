@@ -223,27 +223,33 @@ Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's no
 3. If the project needs more than its package manager to run its tests, add a setup script to the
    [cloud environment](https://code.claude.com/docs/en/cloud-environments). Don't put secrets in its variables.
 
-**Run it.** One command, in a normal terminal, from the project root:
+**Run it from a Claude chat**, in the project:
 
 ```
-node .claude/skills/autoship-cloud/run.js 12 14 15
+/autoship-run 12 14 15
 ```
 
-It starts a cloud session for each issue (3 at a time; change it with `--max`) and waits. When one is built, it
-starts a local agent that checks the PR, runs Verify if needed and merges it, then exits. Local agents run
-one at a time, and while the cloud works nothing but this small script is running. Add `--verify` to test every PR
-in Chrome before it merges.
+- It starts a cloud session for each issue, 3 at a time in total (`--max` changes this). Tasks of an issue that gets
+  split share the same limit.
+- When one is built, a local agent checks the PR, runs Verify if needed, merges it and exits. They run one at a
+  time. `--verify` tests every PR in Chrome first.
+- Claude tells you in the chat when an issue needs you. Ask questions there, approve a PR, or say what to change:
+  changes go back to that issue's cloud session.
+- An issue that is waiting for you holds up only the issues that depend on it. They start once it has merged.
 
 **Running it is your approval to merge everything it rates low or med.** High and critical PRs wait for you.
-Leave the terminal open. If you close it, the cloud sessions carry on; run the same command again to
-pick up where it was.
 
-Local agents run in auto mode with nobody to answer prompts, so anything that needs permission is refused and
-the issue is marked blocked. Follow the cloud sessions at [claude.ai/code](https://claude.ai/code), and check there that the first one is
-in Auto mode, or it may wait for permission.
+Closing the chat stops the script, but the cloud sessions carry on. Run the same command again to pick up where it
+was. The chat's own model does little, so a cheaper one is fine.
 
-You can also run the halves by hand: `/autoship-cloud 12` inside a cloud session, and
-`claude --agent orchestrator "/autoship-land"` on your laptop.
+Local agents run in auto mode with nobody to answer permission prompts, so anything that needs one is refused and
+the issue needs you. Each issue gets a comment linking to its cloud session. Check there that the first one is in Auto
+mode, or it may wait for permission.
+
+On Windows, a small minimized window opens for a moment for each cloud session, because `claude --cloud` needs a
+terminal. On Mac and Linux, run the script in a terminal instead of the chat:
+`node .claude/skills/autoship-cloud/run.js 12 14 15`. That works on Windows too. You can also run the halves by hand:
+`/autoship-cloud 12` inside a cloud session, and `claude --agent orchestrator "/autoship-land"` on your laptop.
 
 Things to know:
 
@@ -253,7 +259,7 @@ Things to know:
   dependencies merge, and a local agent closes the epic. Give it an epic's number to resume one.
 - A cloud session that hasn't finished after 4 hours is reported, not stopped (`--hours` changes this). To start
   it again, change its label from `status:cloud` to `status:brief` and rerun the command. Pushed work is kept.
-- To retry a blocked issue, fix the cause and rerun the command with its number.
+- To retry a blocked issue, fix the cause and tell the chat to try it again.
 - `gh issue` and `gh pr` are blocked in cloud sessions, so `skills/autoship-cloud/gh.sh` does the same jobs over
   GitHub's REST API. If you change a skill to use a new `gh` option, add it there too.
 

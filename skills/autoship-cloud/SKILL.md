@@ -33,6 +33,9 @@ the human to use `/autoship` or to start this from a terminal (see the README).
 
 ## Changes to the steps
 
+**First**, once Step 0 has passed, comment on the issue so the human can find you. Use the output of
+`echo "Cloud session: https://claude.ai/code/${CLAUDE_CODE_REMOTE_SESSION_ID/#cse_/session_}"`.
+
 **Step 0.** After the fetch, stop without changing anything if:
 - the issue is labelled `epic`: epics run on the laptop. Its tasks can each be
   run here once their dependencies are done.
@@ -86,6 +89,12 @@ criterion has no `browser` or `cli` row, escalate as usual.
    merge it.`
 3. **high / critical:** set **needs review** and comment, as in the normal Step 7.
 4. Confirm that `git status` is clean and the branch matches `origin/feat/<slug>`.
+
+**If the human asks for changes** later in this session, or answers what blocked the
+issue: set it to `status:cloud`, have an `executor` make the change as a revision, then
+repeat Steps 3, 4, 6 and 7. It starts a new count of 3 review rounds. Replace the
+handoff section, so `Reviewed` is the new commit. Never approve or merge the PR here,
+even if asked: say that it is done from the laptop.
 
 **Escalation** is unchanged, but push every commit first.
 
