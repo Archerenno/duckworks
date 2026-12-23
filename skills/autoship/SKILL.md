@@ -16,7 +16,8 @@ developer). Low and med changes ship automatically, so be strict about when
 you stop and escalate.
 
 **Mode.** `/autoship` runs in `MODE=sequential`. `/autoship-parallel` runs this same
-file in `MODE=parallel`. Mode only matters for large features (see `epic.md`).
+file in `MODE=parallel`. Those two differ only for large features (see `epic.md`).
+`/autoship-cloud` runs it in `MODE=cloud`, with its own changes to the steps.
 
 **Skipping Verify.** Verify (Step 5, the Claude in Chrome testing) is on by
 default. Set `SKIP_VERIFY` if either:
@@ -25,6 +26,11 @@ default. Set `SKIP_VERIFY` if either:
   under `## Local verification setup`.
 
 `SKIP_VERIFY` applies to every task of an epic in this run.
+
+**Splitting only.** `--split-only` in `$ARGUMENTS` (strip it) means a cloud run
+already judged this issue too large for one PR. Do Step 0, skip Steps 1 and 2, and
+go straight to `epic.md`. Stop after its E4, report the tasks, and reset the stage
+marker. `autoship-cloud/run.js` then runs the tasks.
 
 You orchestrate; you don't do the stage work yourself. Each stage runs as a
 fresh subagent that reads and follows its own skill file, so every stage
@@ -96,7 +102,9 @@ Never delete issues, epics or labels you created.
 ## Step 0: Intake
 
 1. Read `$ARGUMENTS`. If it's missing or malformed, stop and say so.
-2. Fetch it. If it doesn't exist or is closed, stop.
+2. Fetch it. If it doesn't exist or is closed, stop. Unless `MODE=cloud`, also
+   stop if it is labelled `status:cloud` (a cloud session is building it) or
+   `status:built` (it is ready for `/autoship-land`), and say which.
    Run the **dependency gate** below next. It always runs, before
    any label, branch or file changes, for plain issues, epics and epic tasks
    alike. Once it passes:
@@ -229,8 +237,9 @@ They can only raise the rating, never lower it:
 - Any row in the summary's "Criteria resting only on testing-table rows"
   line isn't ✅ (Verify skipped, couldn't run it, or it's a `human` row) →
   at least **med**. Nobody has checked that criterion yet, so on a med change
-  the thorough review below must. On a high or critical change, add the row
-  to the summary's formal review checklist instead.
+  the thorough review below must. On a high or critical change, say in the
+  summary's "Anything the human should check" part what is unchecked and why
+  it matters, then commit and push it.
 
 The floors never produce **high** or **critical**. Only the rubric does, so
 high stays reserved for changes that are hard to undo, or that the human
@@ -322,9 +331,9 @@ failed merge:
    - **Decisions made for you**: each planner assumption that changes
      behaviour or stored data, one plain line each, so the human can object
      even after the merge
-   - For **high** and **critical**, the next steps: work through the
-     summary's formal review checklist. For high, record it as a PR comment
-     starting `Formal review: approved`. For critical, get another developer
+   - For **high** and **critical**, the next steps: read the
+     summary and challenge anything that looks odd. For high, record the
+     approval as a PR comment starting `Formal review: approved`. For critical, get another developer
      to approve the PR on GitHub. Then run `/finish-cleanup`, or send
      changes back to `/execute` on the same branch.
 

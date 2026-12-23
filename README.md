@@ -111,7 +111,7 @@ You can also run parts by hand: `/execute` to revise a PR, `/summarize`, `/verif
 `/autoship 12` runs the whole flow with nobody watching: it fetches GitHub issue #12, has one agent plan and build it, loops review→revise up to 3 times, writes the summary with a **low / med / high / critical** rating, runs the summary's manual testing table against the locally running app (see below), and then:
 - **low**: runs finish-cleanup, merges, and closes the issue (label `status:done`).
 - **med**: the same, after an extra thorough reviewer pass (callers, edge cases, test strength).
-- **high**: stops before merging and labels the issue `status:review`. A developer, who can be the author, does a formal review using the summary's checklist and records it as a PR comment starting `Formal review: approved`.
+- **high**: stops before merging and labels the issue `status:review`. A developer, who can be the author, reads the summary, challenges anything that looks odd, and records their approval as a PR comment starting `Formal review: approved`.
 - **critical** (team projects only): stops before merging and marks the PR ready for review. It needs a GitHub approval from a second developer who isn't the author.
 - Any stage that blocks: stops and labels the issue `status:blocked`, with a comment saying why.
 
@@ -127,11 +127,12 @@ Planner assumptions, CI changes and unchecked criteria don't make a change high 
 
 The summary's first section shows both scores, so you can see why something stopped. When it's on the fence between two levels it takes the lower one, so the stops stay meaningful. The full rubric is in `skills/summarize/SKILL.md`.
 
-**Solo or team.** The first `/autoship` in a project asks once whether it's a solo or team project, and records the answer in `.claude/workflow.md` (`- Team: solo | team`). Critical exists only for team projects, because it needs a second developer. In a solo project, anything meeting a critical criterion is rated high, with the irreversible risks spelled out in the review checklist.
+**Solo or team.** The first `/autoship` in a project asks once whether it's a solo or team project, and records the answer in `.claude/workflow.md` (`- Team: solo | team`). Critical exists only for team projects, because it needs a second developer. In a solo project, anything meeting a critical criterion is rated high, with the irreversible risks explained in the summary's criticality section.
 
 Run it from:
 - **Laptop:** `claude --agent orchestrator "/autoship 12"` in the project repo. The `orchestrator` agent runs the pipeline on Haiku with a small context. Plain `claude "/autoship 12"` still works, but the orchestration then runs on your session's own model and context, which costs much more.
-- **Phone:** start a Claude Code session on the project repo in the Claude app (cloud), or connect via Remote Control to a session on your laptop, and send `/autoship 12`. Claude in Chrome only works on your laptop, so use Remote Control if you want Verify to run.
+- **Cloud:** builds on Anthropic's machines instead of your laptop. See [Running in the cloud](#running-in-the-cloud).
+- **Phone:** connect via Remote Control to a session on your laptop and send `/autoship 12`, or start a cloud session on the repo in the Claude app and send `/autoship-cloud 12`. Plain `/autoship` doesn't work in a cloud session.
 
 It needs only `gh`, authenticated against the repo. It creates the `status:*` and `epic` labels it uses on first run.
 
@@ -159,7 +160,7 @@ resuming an epic.
 Each summary's manual testing table tags every row with a `Mode`: `browser`, `cli` or `human`. A Verify agent then works through the table as a black-box tester. It reads only the table, never the code. It starts the app from the feature worktree, runs `browser` rows in a new tab of your Chrome through the **Claude in Chrome** extension (recording a GIF of each), runs `cli` rows with the shell, and writes ✅ / ❌ / 👤 plus what it saw into the table's `Verified` column.
 
 - **❌** goes back to Execute as a revision, which counts as a review round. If Execute thinks the expected output itself is wrong, it escalates; nobody edits an expectation to make a row pass.
-- A passing row counts as covering its acceptance criterion. If a row is the *only* check of a criterion (no automated test) and it isn't ✅ (skipped, couldn't run, or a `human` row), the thorough reviewer checks that criterion from the code, and if it can't, the issue is marked blocked for you to check. On a high or critical change, the row goes on the formal review checklist instead. Other 👤 rows are just listed in the report.
+- A passing row counts as covering its acceptance criterion. If a row is the *only* check of a criterion (no automated test) and it isn't ✅ (skipped, couldn't run, or a `human` row), the thorough reviewer checks that criterion from the code, and if it can't, the issue is marked blocked for you to check. On a high or critical change, the summary says what is unchecked and why it matters instead. Other 👤 rows are just listed in the report.
 
 **Skipping it:** `/autoship 12 --skip-verify` (or `/autoship-parallel … --skip-verify`) skips Verify for that run. To turn it off for a whole project, add `- Verify: off` to the project's `## Local verification setup` section. Skipping only costs you something for criteria that no automated test covers; the thorough reviewer then has to check those from the code.
 
@@ -203,6 +204,74 @@ Every issue needs a machine-read `Depends on:` line in its body, e.g. `Depends o
 ### Running several at once
 
 Each issue gets its own branch and worktree, and the merge guard keeps a stage marker per session (`.claude/state/current-stage-<session id>`), so you can work on separate issues at the same time by starting one `/autoship` session for each, in its own terminal. Pass `--skip-verify` to all but one of them: Verify uses your one Chrome browser and the app's local port, so two at once would collide. The guard needs `jq`.
+
+### Running in the cloud
+
+If your laptop's memory is the limit, build in [Claude Code cloud sessions](https://code.claude.com/docs/en/claude-code-on-the-web).
+Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's normal limits.
+
+| Where | What runs |
+|---|---|
+| Cloud: `/autoship-cloud 12` | Plan, build, review, summary and rating, up to a finished draft PR |
+| Laptop: a short-lived local agent | Verify when a PR needs it, then the merge, one PR at a time |
+
+**Set up once per project**
+
+1. Commit `.claude/` to the branch you start from. A cloud session only sees committed files, so
+   this doesn't work if `.claude/` is in your `.gitignore`.
+2. Connect GitHub: install the Claude GitHub App on the repo, or run `/web-setup` in Claude Code.
+3. If the project needs more than its package manager to run its tests, add a setup script to the
+   [cloud environment](https://code.claude.com/docs/en/cloud-environments). Don't put secrets in its variables.
+
+**Run it from a Claude chat**, in the project:
+
+```
+/autoship-run 12 14 15
+```
+
+- It starts a cloud session for each issue, 3 at a time in total (`--max` changes this). Tasks of an issue that gets
+  split share the same limit. To change it during a run, tell the chat, e.g. "go up to 6" or "start no more for now".
+  Lowering it lets sessions that are already building finish.
+- `--max steady` or `--max speed` picks the number for you from your plan's usage, checked every 5 minutes:
+
+  | | Aim | Good for |
+  |---|---|---|
+  | `steady` | Spread the week's allowance up to its reset, at most about a day ahead | Everyday use |
+  | `speed` | Fill each 5-hour window, and stop at 90% of the week. Can use up the week in a few days | A deadline, or just before the weekly reset |
+
+  Both stay under the 5-hour limit (aiming for about 92%), build 10 at once at most, and count everything else on
+  your account. They need enough issues queued to have something to build.
+- When one is built, a local agent checks the PR, runs Verify if needed, merges it and exits. They run one at a
+  time. `--verify` tests every PR in Chrome first.
+- Claude tells you in the chat when an issue needs you. Ask questions there, approve a PR, or say what to change:
+  changes go back to that issue's cloud session.
+- An issue that is waiting for you holds up only the issues that depend on it. They start once it has merged.
+
+**Running it is your approval to merge everything it rates low or med.** High and critical PRs wait for you.
+
+Closing the chat stops the script, but the cloud sessions carry on. Run the same command again to pick up where it
+was. The chat's own model does little, so a cheaper one is fine.
+
+Local agents run in auto mode with nobody to answer permission prompts, so anything that needs one is refused and
+the issue needs you. Each issue gets a comment linking to its cloud session. Check there that the first one is in Auto
+mode, or it may wait for permission.
+
+On Windows, a small minimized window opens for a moment for each cloud session, because `claude --cloud` needs a
+terminal. On Mac and Linux, run the script in a terminal instead of the chat:
+`node .claude/skills/autoship-cloud/run.js 12 14 15`. That works on Windows too. You can also run the halves by hand:
+`/autoship-cloud 12` inside a cloud session, and `claude --agent orchestrator "/autoship-land"` on your laptop.
+
+Things to know:
+
+- Labels show where an issue is: `status:cloud` (being built), `status:built` (ready to land),
+  `status:review` (high or critical, waiting for your review).
+- An issue that is too large is split by a local agent, then its tasks are built in the cloud as their
+  dependencies merge, and a local agent closes the epic. Give it an epic's number to resume one.
+- A cloud session that hasn't finished after 4 hours is reported, not stopped (`--hours` changes this). To start
+  it again, change its label from `status:cloud` to `status:brief` and rerun the command. Pushed work is kept.
+- To retry a blocked issue, fix the cause and tell the chat to try it again.
+- `gh issue` and `gh pr` are blocked in cloud sessions, so `skills/autoship-cloud/gh.sh` does the same jobs over
+  GitHub's REST API. If you change a skill to use a new `gh` option, add it there too.
 
 ### Project settings: `.claude/workflow.md`
 
