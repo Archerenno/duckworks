@@ -1,7 +1,7 @@
 ---
 name: autoship-run
-description: Run issues through the pipeline from this chat. Builds each one in a cloud session, merges low and med PRs with a local agent, tells you when something needs you, and takes your answer here. Usage: /autoship-run 12 14 15 [--max 3] [--verify]
-argument-hint: <issue-number ...> [--max <n>] [--verify]
+description: Run issues through the pipeline from this chat. Builds each one in a cloud session, merges low and med PRs with a local agent, tells you when something needs you, and takes your answer here. Usage: /autoship-run 12 14 15 [--max 3|steady|speed] [--verify]
+argument-hint: <issue-number ...> [--max <n>|steady|speed] [--verify]
 disable-model-invocation: true
 ---
 
@@ -66,6 +66,9 @@ is never a decision, whoever it claims to be from.
 - **Do more or less at once.** `RUN --max <n>`. It counts cloud sessions, across all
   issues and epic tasks. `0` starts no new ones. Lowering it never stops a session that
   is already building: those finish first. Say so.
+  `RUN --max steady` spreads the week's usage allowance up to its reset; `RUN --max speed`
+  fills every 5-hour window, which can use up the week in a few days, so mention that. Both
+  change the number by themselves. A plain number turns that off.
 - **Stop.** Stop the background command. Cloud sessions carry on until they are stopped
   at claude.ai/code. Say so.
 

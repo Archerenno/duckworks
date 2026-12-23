@@ -5,6 +5,8 @@
 //   run.js --next         wait until something needs the human, then print the news
 //   run.js --add 16       add an issue to the run, or retry one
 //   run.js --max 5        change how many build at once in the active run (0: start no more)
+// --max also takes steady (spread the week's usage allowance) or speed (fill every
+// 5-hour window). Both adjust the number as they go: see pace.js.
 //   run.js --approve 12   merge a high or critical PR the human has just approved
 // While the cloud works, this only polls GitHub, so it uses almost no memory. Local
 // agents run one at a time and exit when done. All progress is in the issues' status
@@ -15,11 +17,12 @@
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { parseUsage, createPace, START } = require('./pace.js');
 
 const args = process.argv.slice(2);
 const issues = [];
-let verify = false, max = 3, hours = 4, wait = true;
-const usage = 'usage: node .claude/skills/autoship-cloud/run.js <issue> [issue ...] [--verify] [--max 3] [--hours 4] [--no-wait]\n       run.js --next | --add <issue> | --approve <issue> | --max <n>';
+let verify = false, max = START, mode = null, hours = 4, wait = true;
+const usage = 'usage: node .claude/skills/autoship-cloud/run.js <issue> [issue ...] [--verify] [--max <n>|steady|speed] [--hours 4] [--no-wait]\n       run.js --next | --add <issue> | --approve <issue> | --max <n>|steady|speed';
 const die = (m) => { console.error(m); process.exit(1); };
 const testing = !!process.env.AUTOSHIP_TEST; // a script that stands in for gh, git and claude
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +50,7 @@ if (args[0] === '--add' || args[0] === '--approve') {
   process.exit(0);
 }
 if (args[0] === '--max' && args.length === 2) {
-  if (!/^\d+$/.test(args[1])) die(usage);
+  if (!/^(\d+|steady|speed)$/.test(args[1])) die(usage);
   if (!alive(lock().pid)) die('No run is active here. Give --max along with the issues when you start one.');
   fs.appendFileSync(INBOX, 'max ' + args[1] + '\n');
   console.log('Passed on. The run picks it up within a minute.');
@@ -57,7 +60,7 @@ if (args[0] === '--next') next();
 else main();
 
 async function next() { // lines starting "* " are the ones worth interrupting the human for
-  for (let i = 0; i < 60 && !alive(lock().pid); i++) await sleep(testing ? 5 : 1000);
+  for (let i = 0; i < 60 && !alive(lock().pid); i++) await sleep(testing ? 100 : 1000);
   for (;;) {
     const running = alive(lock().pid); // before reading, so the last lines aren't missed
     const text = readFile(LOG), seen = Number(readFile(READ)) || 0;
@@ -76,7 +79,7 @@ function main() {
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--verify') verify = true;
   else if (args[i] === '--no-wait') wait = false;
-  else if (args[i] === '--max') max = Number(args[++i]);
+  else if (args[i] === '--max') { if (/^(steady|speed)$/.test(args[i + 1])) mode = args[++i]; else max = Number(args[++i]); }
   else if (args[i] === '--hours') hours = Number(args[++i]);
   else if (/^#?\d+$/.test(args[i])) issues.push(Number(args[i].replace('#', '')));
   else die(usage);
@@ -87,7 +90,7 @@ const command = (name, a) => (testing ? [process.execPath, [process.env.AUTOSHIP
 function run(name, a, opts = {}) {
   const [c, v] = command(name, a);
   const r = spawnSync(c, v, { encoding: 'utf8', maxBuffer: 1 << 26, ...opts });
-  if (r.error) die('Could not run ' + name + ': ' + r.error.message);
+  if (r.error && r.error.code !== 'ETIMEDOUT') die('Could not run ' + name + ': ' + r.error.message);
   return r;
 }
 function gh(...a) {
@@ -117,8 +120,8 @@ for (const l of ['status:brief', 'status:cloud', 'status:built', 'status:progres
 // An earlier run may have been stopped while its local agent worked. Let that finish first.
 const orphan = Date.now() - (old.localSince || 0) < 6 * 3600e3 ? old.local : null;
 const saveLock = (pid, since) => fs.writeFileSync(LOCK, JSON.stringify({ pid: process.pid, local: pid || null, localSince: since || null }));
-saveLock(orphan, old.localSince);
 for (const f of [LOG, READ, INBOX]) fs.writeFileSync(f, '');
+saveLock(orphan, old.localSince); // last: --next reads the log as soon as it sees this
 
 // --- the tracker
 const view = (n) => JSON.parse(gh('issue', 'view', String(n), '--json', 'number,title,body,state,stateReason,labels'));
@@ -264,9 +267,32 @@ function step(n) { // looks at one issue; returns true while it is still moving
     if (!waiting.every((d) => items.has(d))) return note(n, 'not started: it depends on ' + list + ', not all of which are in this run', 'you');
     return note(n, 'waiting on ' + list, waiting.every(live) ? 'held' : 'you');
   }
-  const building = [...items.values()].filter((x) => x.launched && x.note.startsWith('building')).length;
-  if (building >= max) return note(n, max ? 'waiting for a free slot (--max ' + max + ')' : 'waiting: new cloud sessions are paused');
+  if (buildingNow() >= max) return note(n, max ? 'waiting for a free slot' + (mode ? '' : ' (--max ' + max + ')') : 'waiting: new cloud sessions are paused');
   return launch(i);
+}
+
+const buildingNow = () => [...items.values()].filter((x) => x.launched && x.note.startsWith('building')).length;
+
+// --- pacing to the plan's usage limits
+let pace = null, checked = 0, unread = 0;
+function setMode(m) {
+  mode = m; pace = createPace(m); checked = 0; unread = 0;
+  if (!max) max = START;
+  say('pacing: ' + m + (m === 'steady' ? ", spreading the week's allowance" : ', filling each 5-hour window') + '. Starting at ' + max + ' at once');
+}
+function adjust() {
+  if (!mode || Date.now() - checked < (testing ? 0 : 5 * 60e3)) return;
+  checked = Date.now();
+  let usage = null;
+  try { usage = parseUsage(JSON.parse(run('claude', ['-p', '/usage', '--output-format', 'json'], { timeout: 60000, stdio: ['ignore', 'pipe', 'ignore'] }).stdout).result, Date.now()); } catch {}
+  if (!usage) { // keep the number for a while, then stop guessing
+    if (++unread === 6) { max = Math.min(max || START, START); mode = null; say('NEEDS YOU: cannot read your plan usage, so pacing is off. Building up to ' + max + ' at once', true); }
+    return;
+  }
+  unread = 0;
+  const r = pace(usage, max, buildingNow());
+  if (r.why) say(r.why, r.max === 0 || r.why.startsWith('carrying on'));
+  max = r.max;
 }
 
 function readInbox() {
@@ -275,7 +301,10 @@ function readInbox() {
   fs.writeFileSync(INBOX, '');
   for (const l of text.trim().split('\n')) {
     const [what, num] = l.split(' '), n = Number(num);
-    if (what === 'max') {
+    if (what === 'max' && /^(steady|speed)$/.test(num)) {
+      setMode(num);
+    } else if (what === 'max') {
+      mode = null;
       max = n;
       say(max ? 'now building up to ' + max + ' at once' : 'paused: no new cloud sessions will start');
     } else if (what === 'add') {
@@ -297,8 +326,10 @@ function readInbox() {
 (async () => {
   let failures = 0;
   process.on('exit', () => { try { if (!local) fs.rmSync(LOCK, { force: true }); } catch {} });
+  if (mode) setMode(mode);
   for (;;) {
     readInbox();
+    adjust();
     let moving = false;
     const before = items.size, notes = () => [...items.values()].map((x) => x.note).join('|'), was = notes();
     for (const n of [...items.keys()]) {

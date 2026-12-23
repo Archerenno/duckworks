@@ -232,6 +232,15 @@ Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's no
 - It starts a cloud session for each issue, 3 at a time in total (`--max` changes this). Tasks of an issue that gets
   split share the same limit. To change it during a run, tell the chat, e.g. "go up to 6" or "start no more for now".
   Lowering it lets sessions that are already building finish.
+- `--max steady` or `--max speed` picks the number for you from your plan's usage, checked every 5 minutes:
+
+  | | Aim | Good for |
+  |---|---|---|
+  | `steady` | Spread the week's allowance up to its reset, at most about a day ahead | Everyday use |
+  | `speed` | Fill each 5-hour window, and stop at 90% of the week. Can use up the week in a few days | A deadline, or just before the weekly reset |
+
+  Both stay under the 5-hour limit (aiming for about 92%), build 10 at once at most, and count everything else on
+  your account. They need enough issues queued to have something to build.
 - When one is built, a local agent checks the PR, runs Verify if needed, merges it and exits. They run one at a
   time. `--verify` tests every PR in Chrome first.
 - Claude tells you in the chat when an issue needs you. Ask questions there, approve a PR, or say what to change:

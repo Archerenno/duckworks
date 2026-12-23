@@ -7,6 +7,11 @@ const { spawn, spawnSync } = require('child_process');
 const db = process.env.AUTOSHIP_DB;
 
 if (db) { // --- standing in for a command
+  // The local agent runs alongside other calls, so take turns with the file.
+  const turn = db + '.lock', take = () => { for (;;) { try { return fs.mkdirSync(turn); } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2); } } };
+  let mine = true;
+  const give = () => { if (mine) { mine = false; fs.rmdirSync(turn); } };
+  take(); process.on('exit', give);
   const [, , name, ...a] = process.argv, s = JSON.parse(fs.readFileSync(db, 'utf8'));
   const save = () => fs.writeFileSync(db, JSON.stringify(s));
   const opt = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : null);
@@ -34,6 +39,10 @@ if (db) { // --- standing in for a command
       const i = s.issues[a[2]], drop = (opt('--remove-label') || '').split(',');
       i.labels = i.labels.filter((x) => !drop.includes(x)); i.labels.push(opt('--add-label')); save();
     }
+  } else if (a[1] === '/usage') {
+    const u = s.usage && (s.usage.length > 1 ? s.usage.shift() : s.usage[0]); save();
+    const at = (h) => { const d = new Date(Date.now() + h * 3600e3); return d.toLocaleString('en-US', { month: 'short' }) + ' ' + d.getDate() + ', ' + (d.getHours() % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (d.getHours() < 12 ? 'am' : 'pm'); };
+    console.log(JSON.stringify({ result: u ? 'Current session: ' + u[0] + '% used · resets ' + at(3) + ' (x)\nCurrent week (all models): ' + u[1] + '% used · resets ' + at(80) + ' (x)' : 'nope' }));
   } else if (a[0] === '--cloud') {
     const n = /ARGUMENTS: (\d+) --resume$/.exec(a[1])[1];
     s.log.push('cloud ' + n);
@@ -47,8 +56,9 @@ if (db) { // --- standing in for a command
     s.log.push(p);
     if (s.localBusy) s.log.push('OVERLAP');
     if (s.localCrashes) { save(); process.exit(1); }
-    s.localBusy = true; save();
+    s.localBusy = true; save(); give();
     setTimeout(() => {
+      take(); mine = true;
       const t = JSON.parse(fs.readFileSync(db, 'utf8')); t.localBusy = false;
       const me = t.issues[n];
       if (p.includes('--split-only')) {
@@ -107,6 +117,10 @@ scenario('raises --max during a run', { 1: { result: 'review' }, 2: {}, 3: {}, 4
 scenario('lowers --max during a run', { 1: { result: 'review' }, 2: {}, 3: {}, 4: {} }, ['1', '--max', '3'], (s) => s.most === 1 && s.issues[4].done, raise(1));
 scenario('pauses at --max 0, then carries on', { 1: { result: 'review' }, 2: {}, 3: { labels: ['status:review'] } }, ['1', '3'], (s, o) => /new cloud sessions are paused/.test(o) && s.issues[2].done,
   { human: { 1: { looks: 0, when: 'review', say: 'max 0\nadd 2\napprove 1' }, 3: { looks: -40, when: 'review', say: 'max 2\napprove 3' } } });
+scenario('--max speed holds off while the window is full, then carries on', { 1: {} }, ['1', '--max', 'speed'], (s, o) => /paused: this 5-hour window is used up \(window 95%/.test(o) && /carrying on/.test(o) && s.issues[1].done, { usage: [[95, 20], [95, 20], [95, 20], [2, 20]] });
+scenario('--max steady holds off when ahead of the week', { 1: {} }, ['1', '--max', 'steady'], (s, o) => /paused: today's share of the week/.test(o) && s.issues[1].done, { usage: [[10, 85], [10, 85], [10, 30]] });
+scenario('switches to pacing and back during a run', { 1: { result: 'review' }, 2: {} }, ['1'], (s, o) => /pacing: speed/.test(o) && /now building up to 4/.test(o) && s.issues[2].done, { usage: [[10, 10]], human: { 1: { looks: 0, when: 'review', say: 'max speed\nadd 2\nmax 4\napprove 1' } } });
+scenario('unreadable usage turns pacing off, not the run', { 1: {} }, ['1', '--max', 'speed'], (s, o) => /pacing is off/.test(o) && s.issues[1].done);
 scenario('ignores an approval for an issue that is not in review', { 1: { result: 'review' }, 5: {} }, ['1'], (s, o) => !seq(s).includes('issue #5') && /#5 is not waiting for a review/.test(o), { human: { 1: { looks: 0, when: 'review', say: 'approve 5\napprove 1' } } });
 scenario('stops first if the skill is not pushed', { 1: {} }, ['1'], (s, o, code) => code === 1 && !s.log.length && /commit and push/.test(o), { notPushed: true });
 scenario('rejects bad arguments', { 1: {} }, ['1', '--nope'], (s, o, code) => code === 1 && !s.log.length);
