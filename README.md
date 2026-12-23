@@ -111,7 +111,7 @@ You can also run parts by hand: `/execute` to revise a PR, `/summarize`, `/verif
 `/autoship 12` runs the whole flow with nobody watching: it fetches GitHub issue #12, has one agent plan and build it, loops review→revise up to 3 times, writes the summary with a **low / med / high / critical** rating, runs the summary's manual testing table against the locally running app (see below), and then:
 - **low**: runs finish-cleanup, merges, and closes the issue (label `status:done`).
 - **med**: the same, after an extra thorough reviewer pass (callers, edge cases, test strength).
-- **high**: stops before merging and labels the issue `status:review`. A developer, who can be the author, does a formal review using the summary's checklist and records it as a PR comment starting `Formal review: approved`.
+- **high**: stops before merging and labels the issue `status:review`. A developer, who can be the author, reads the summary, challenges anything that looks odd, and records their approval as a PR comment starting `Formal review: approved`.
 - **critical** (team projects only): stops before merging and marks the PR ready for review. It needs a GitHub approval from a second developer who isn't the author.
 - Any stage that blocks: stops and labels the issue `status:blocked`, with a comment saying why.
 
@@ -127,7 +127,7 @@ Planner assumptions, CI changes and unchecked criteria don't make a change high 
 
 The summary's first section shows both scores, so you can see why something stopped. When it's on the fence between two levels it takes the lower one, so the stops stay meaningful. The full rubric is in `skills/summarize/SKILL.md`.
 
-**Solo or team.** The first `/autoship` in a project asks once whether it's a solo or team project, and records the answer in `.claude/workflow.md` (`- Team: solo | team`). Critical exists only for team projects, because it needs a second developer. In a solo project, anything meeting a critical criterion is rated high, with the irreversible risks spelled out in the review checklist.
+**Solo or team.** The first `/autoship` in a project asks once whether it's a solo or team project, and records the answer in `.claude/workflow.md` (`- Team: solo | team`). Critical exists only for team projects, because it needs a second developer. In a solo project, anything meeting a critical criterion is rated high, with the irreversible risks explained in the summary's criticality section.
 
 Run it from:
 - **Laptop:** `claude --agent orchestrator "/autoship 12"` in the project repo. The `orchestrator` agent runs the pipeline on Haiku with a small context. Plain `claude "/autoship 12"` still works, but the orchestration then runs on your session's own model and context, which costs much more.
@@ -160,7 +160,7 @@ resuming an epic.
 Each summary's manual testing table tags every row with a `Mode`: `browser`, `cli` or `human`. A Verify agent then works through the table as a black-box tester. It reads only the table, never the code. It starts the app from the feature worktree, runs `browser` rows in a new tab of your Chrome through the **Claude in Chrome** extension (recording a GIF of each), runs `cli` rows with the shell, and writes ✅ / ❌ / 👤 plus what it saw into the table's `Verified` column.
 
 - **❌** goes back to Execute as a revision, which counts as a review round. If Execute thinks the expected output itself is wrong, it escalates; nobody edits an expectation to make a row pass.
-- A passing row counts as covering its acceptance criterion. If a row is the *only* check of a criterion (no automated test) and it isn't ✅ (skipped, couldn't run, or a `human` row), the thorough reviewer checks that criterion from the code, and if it can't, the issue is marked blocked for you to check. On a high or critical change, the row goes on the formal review checklist instead. Other 👤 rows are just listed in the report.
+- A passing row counts as covering its acceptance criterion. If a row is the *only* check of a criterion (no automated test) and it isn't ✅ (skipped, couldn't run, or a `human` row), the thorough reviewer checks that criterion from the code, and if it can't, the issue is marked blocked for you to check. On a high or critical change, the summary says what is unchecked and why it matters instead. Other 👤 rows are just listed in the report.
 
 **Skipping it:** `/autoship 12 --skip-verify` (or `/autoship-parallel … --skip-verify`) skips Verify for that run. To turn it off for a whole project, add `- Verify: off` to the project's `## Local verification setup` section. Skipping only costs you something for criteria that no automated test covers; the thorough reviewer then has to check those from the code.
 

@@ -45,7 +45,8 @@ Either the PR number or the branch name for a specific feature.
      risks. Keep these separate from design decisions. The risks set the
      technical axis of the rating, so explain each one in terms of what
      users would experience if it went wrong.
-   - Anything the human should check before deciding to merge.
+   - Anything the human should check before deciding to merge, in plain
+     prose: what is uncertain or untested, and why it matters.
    - **Docs updated**: one line per permanent doc you changed and why (see
      step 3). Don't repeat the text you wrote there.
    - A manual testing table (see below) for every user-facing or
@@ -157,9 +158,8 @@ can be undone by a follow-up PR.
 **Team or solo.** Read `Team:` in `.claude/workflow.md` (`/autoship` passes it
 to you). `critical` exists only for `Team: team`, because it needs a second
 developer. For `Team: solo`, a change that meets a critical criterion is
-rated `high`. Say in the reasons that it met a critical criterion, and list
-each irreversible risk in the formal review checklist. If the file is
-missing and you're running interactively, ask the human "solo or team?" and
+rated `high`. Say in the reasons that it met a critical criterion, and
+explain each irreversible risk there. If the file is missing and you're running interactively, ask the human "solo or team?" and
 write `- Team: <answer>` into it. Otherwise assume `team`.
 
 **Take the highest level that any criterion clearly triggers. When you're
@@ -269,13 +269,12 @@ some acceptance criterion (no automated test covers it). If any of them isn't
 ✅ after Verify, nobody has actually checked that criterion. `/autoship` then
 has the thorough reviewer check it, and blocks the task if it can't.
 
-For **high** and **critical**, end section 1 with `### 1.1 Formal review
-checklist`: the specific things the reviewer must check, namely the risky
-hunks, the design decisions to confirm, and the rows of the manual testing
-table to run themselves. For a solo project's high that met a critical
-criterion, list each irreversible risk here too.
+**Don't write a review checklist**, at any rating. The human reviews by reading
+the description for anything odd and challenging the ideas in it. So describe
+risks, doubtful choices, rejected alternatives and divergences from the plan
+openly where they belong in the text, with enough reasoning to argue with.
 
-When the **design** axis is high, also add `### 1.2 How it works now`: at most
+When the **design** axis is high, add `### 1.1 How it works now`: at most
 200 words, with no code or file names, on what outcome this part achieves,
 how it gets there step by step, and what the human could choose to adjust.
 
@@ -329,7 +328,7 @@ it matters has the same problem.
 Link to the issue, plan section or PR instead of restating them, don't paste
 diff hunks, and state each fact once, referring back to its section number.
 This trims repetition, not explanation. Always give in full: the criticality
-reasons, design decisions, risks, checklists, every row of the manual testing
+reasons, design decisions, risks, every row of the manual testing
 table, and any durable fact that exists only in the plan, because the plan is
 deleted at merge.
 

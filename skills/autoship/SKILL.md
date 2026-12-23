@@ -232,8 +232,9 @@ They can only raise the rating, never lower it:
 - Any row in the summary's "Criteria resting only on testing-table rows"
   line isn't ✅ (Verify skipped, couldn't run it, or it's a `human` row) →
   at least **med**. Nobody has checked that criterion yet, so on a med change
-  the thorough review below must. On a high or critical change, add the row
-  to the summary's formal review checklist instead.
+  the thorough review below must. On a high or critical change, say in the
+  summary's "Anything the human should check" part what is unchecked and why
+  it matters, then commit and push it.
 
 The floors never produce **high** or **critical**. Only the rubric does, so
 high stays reserved for changes that are hard to undo, or that the human
@@ -325,9 +326,9 @@ failed merge:
    - **Decisions made for you**: each planner assumption that changes
      behaviour or stored data, one plain line each, so the human can object
      even after the merge
-   - For **high** and **critical**, the next steps: work through the
-     summary's formal review checklist. For high, record it as a PR comment
-     starting `Formal review: approved`. For critical, get another developer
+   - For **high** and **critical**, the next steps: read the
+     summary and challenge anything that looks odd. For high, record the
+     approval as a PR comment starting `Formal review: approved`. For critical, get another developer
      to approve the PR on GitHub. Then run `/finish-cleanup`, or send
      changes back to `/execute` on the same branch.
 
