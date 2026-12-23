@@ -213,7 +213,7 @@ Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's no
 | Where | What runs |
 |---|---|
 | Cloud: `/autoship-cloud 12` | Plan, build, review, summary and rating, up to a finished draft PR |
-| Laptop: `/autoship-land` | Verify when a PR needs it, then the merge, one PR at a time |
+| Laptop: a short-lived local agent | Verify when a PR needs it, then the merge, one PR at a time |
 
 **Set up once per project**
 
@@ -223,40 +223,37 @@ Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's no
 3. If the project needs more than its package manager to run its tests, add a setup script to the
    [cloud environment](https://code.claude.com/docs/en/cloud-environments). Don't put secrets in its variables.
 
-**Start some issues.** Run this in a normal terminal, in the project. `claude --cloud` starts a session
-and returns, so a loop starts several. In PowerShell:
-
-```powershell
-foreach ($n in 12, 14, 15) { claude --cloud "Read .claude/skills/autoship-cloud/SKILL.md and follow it. ARGUMENTS: $n" }
-```
-
-In bash:
-
-```bash
-for n in 12 14 15; do claude --cloud "Read .claude/skills/autoship-cloud/SKILL.md and follow it. ARGUMENTS: $n"; done
-```
-
-Follow them at [claude.ai/code](https://claude.ai/code) or in the Claude app. Check that each session is in Auto mode, or
-it may wait for permission. The orchestrator runs on the session's own model, so choosing
-Haiku there costs less; the stage agents keep their own models.
-
-**Merge what's finished**, on your laptop:
+**Run it.** One command, in a normal terminal, from the project root:
 
 ```
-claude --agent orchestrator "/autoship-land"
+node .claude/skills/autoship-cloud/run.js 12 14 15
 ```
 
-That is your approval to merge every waiting low and med PR. Name issues to land only those, or add
-`--verify` to test each one in Chrome first. It refuses a PR if code changed after its last review.
+It starts a cloud session for each issue (3 at a time; change it with `--max`) and waits. When one is built, it
+starts a local agent that checks the PR, runs Verify if needed and merges it, then exits. Local agents run
+one at a time, and while the cloud works nothing but this small script is running. Add `--verify` to test every PR
+in Chrome before it merges.
+
+**Running it is your approval to merge everything it rates low or med.** High and critical PRs wait for you.
+Leave the terminal open. If you close it, the cloud sessions carry on; run the same command again to
+pick up where it was.
+
+Local agents run in auto mode with nobody to answer prompts, so anything that needs permission is refused and
+the issue is marked blocked. Follow the cloud sessions at [claude.ai/code](https://claude.ai/code), and check there that the first one is
+in Auto mode, or it may wait for permission.
+
+You can also run the halves by hand: `/autoship-cloud 12` inside a cloud session, and
+`claude --agent orchestrator "/autoship-land"` on your laptop.
 
 Things to know:
 
 - Labels show where an issue is: `status:cloud` (being built), `status:built` (ready to land),
   `status:review` (high or critical, waiting for your review).
-- Large issues stop and ask for `/autoship` on the laptop, which splits them. You can then run the tasks in
-  the cloud, once their dependencies have merged. Don't run `/autoship <epic>` and cloud tasks of the same
-  epic at once: `/autoship` starts any ready task you haven't started yet.
-- If a session dies, start it again with `12 --resume` as the arguments. Pushed work is kept.
+- An issue that is too large is split by a local agent, then its tasks are built in the cloud as their
+  dependencies merge, and a local agent closes the epic. Give it an epic's number to resume one.
+- A cloud session that hasn't finished after 4 hours is reported, not stopped (`--hours` changes this). To start
+  it again, change its label from `status:cloud` to `status:brief` and rerun the command. Pushed work is kept.
+- To retry a blocked issue, fix the cause and rerun the command with its number.
 - `gh issue` and `gh pr` are blocked in cloud sessions, so `skills/autoship-cloud/gh.sh` does the same jobs over
   GitHub's REST API. If you change a skill to use a new `gh` option, add it there too.
 

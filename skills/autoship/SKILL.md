@@ -27,6 +27,11 @@ default. Set `SKIP_VERIFY` if either:
 
 `SKIP_VERIFY` applies to every task of an epic in this run.
 
+**Splitting only.** `--split-only` in `$ARGUMENTS` (strip it) means a cloud run
+already judged this issue too large for one PR. Do Step 0, skip Steps 1 and 2, and
+go straight to `epic.md`. Stop after its E4, report the tasks, and reset the stage
+marker. `autoship-cloud/run.js` then runs the tasks.
+
 You orchestrate; you don't do the stage work yourself. Each stage runs as a
 fresh subagent that reads and follows its own skill file, so every stage
 starts with a clean context. It also means no stage pays for another stage's
