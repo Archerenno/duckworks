@@ -135,6 +135,25 @@ Run it from:
 
 It needs only `gh`, authenticated against the repo. It creates the `status:*` and `epic` labels it uses on first run.
 
+### `/autoship` or `/autoship-parallel`?
+
+They're the same pipeline, and both take **one** issue number. The only difference is what happens when
+that issue is too large for one PR and gets split into an epic of smaller tasks:
+
+| | `/autoship 12` | `/autoship-parallel 12` |
+|---|---|---|
+| Issue fits in one PR | Runs the pipeline | Exactly the same |
+| Issue becomes an epic | One task at a time, each finished (or paused for you) before the next starts | Up to 3 independent tasks at once |
+| What overlaps | Nothing | Build, review and summary. Verify and merge still go one task at a time |
+| Trade-off | Simplest to follow, fewest merge conflicts | Can finish sooner, but uses your limits faster and conflicts are more likely |
+
+Tasks that depend on each other never overlap in either mode. **Start with `/autoship`**, and use
+`/autoship-parallel` for a large feature with plenty of independent tasks. You can also switch when
+resuming an epic.
+
+`/autoship-parallel` doesn't take a list of issues. To run separate issues at the same time, see
+[Running several at once](#running-several-at-once).
+
 ### Automated manual testing: `/verify <PR#>`
 
 Each summary's manual testing table tags every row with a `Mode`: `browser`, `cli` or `human`. A Verify agent then works through the table as a black-box tester. It reads only the table, never the code. It starts the app from the feature worktree, runs `browser` rows in a new tab of your Chrome through the **Claude in Chrome** extension (recording a GIF of each), runs `cli` rows with the shell, and writes ✅ / ❌ / 👤 plus what it saw into the table's `Verified` column.
@@ -155,9 +174,9 @@ The executor first sorts each issue by size, before it plans anything. A **large
 4. The scope and tasks merge to the base branch in a docs-only PR. Each task then runs through the normal single-issue pipeline, and a task only starts once all its dependencies have merged. A HIGH or CRITICAL task pauses only the tasks that depend on it.
 5. When every task has merged, a close-out PR folds the scope into `docs/`, deletes `plan/epics/<slug>/`, and closes the epic.
 
-- `/autoship <n>`: epic tasks run **one at a time**.
-- `/autoship-parallel <n>`: independent tasks run **concurrently** (waves of up to 3, merged one by one).
-- `/autoship <epic-issue-number>` (or `/autoship-parallel …`) **resumes** an epic, e.g. after a HIGH or CRITICAL task has been reviewed and merged with `/finish-cleanup`.
+Tasks run one at a time with `/autoship`, or in waves of up to 3 with `/autoship-parallel` ([comparison](#autoship-or-autoship-parallel)).
+
+To **resume** an epic, run either command with the epic's issue number, e.g. after a HIGH or CRITICAL task has been reviewed and merged with `/finish-cleanup`.
 
 ### Stage agents and models
 
@@ -183,7 +202,7 @@ Every issue needs a machine-read `Depends on:` line in its body, e.g. `Depends o
 
 ### Running several at once
 
-Each issue gets its own branch and worktree, and the merge guard keeps a stage marker per session (`.claude/state/current-stage-<session id>`), so several `/autoship` sessions can run at the same time. The guard needs `jq`.
+Each issue gets its own branch and worktree, and the merge guard keeps a stage marker per session (`.claude/state/current-stage-<session id>`), so you can work on separate issues at the same time by starting one `/autoship` session for each, in its own terminal. Pass `--skip-verify` to all but one of them: Verify uses your one Chrome browser and the app's local port, so two at once would collide. The guard needs `jq`.
 
 ### Project settings: `.claude/workflow.md`
 
