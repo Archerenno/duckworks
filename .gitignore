@@ -1,0 +1,4 @@
+# Local test kit: holds issue text from another project.
+metrics/replay-kit/
+# Per-session stage markers written by the skills.
+.claude/state/

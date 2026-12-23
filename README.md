@@ -1,0 +1,195 @@
+# Duckworks 🦆
+
+An unattended development pipeline for [Claude Code](https://code.claude.com/docs). Give it a
+GitHub issue and separate agents plan it, build it, review it, test it and rate how risky it is.
+Low-risk work merges itself. High-risk work stops and waits for you.
+
+```
+claude --agent orchestrator "/autoship 12"
+```
+
+```mermaid
+flowchart TD
+    I[GitHub issue] --> B[Plan and build]
+    B -->|too large for one PR| E[Epic: split into task issues]
+    E -->|one task at a time, or in waves| B
+    B --> R[Review]
+    R -->|declined, up to 3 rounds| B
+    R -->|approved| S[Summarize and rate]
+    S --> V[Verify in the running app]
+    V -->|a check fails| B
+    V --> C{Criticality}
+    C -->|low| M[Merge and close]
+    C -->|med| T[Thorough review]
+    T -->|approved| M
+    T -->|declined| B
+    C -->|high or critical| H[Stop: a human reviews]
+    H -->|"/finish-cleanup"| M
+```
+
+**Does it work?** On the one project measured, the current setup cost about $2.37 per finished
+issue at API list prices, down from $7.98, with no sign of lower quality. That is early data: 11
+issues against 27, and the models changed over the same period. See [`metrics/`](metrics/README.md).
+
+## A base to adapt, not a plug-in
+
+Duckworks is a starting point. It keeps every stage switched on and assumes little about your
+project, so expect to copy it in and then change it. The skills and agents are plain Markdown
+prompts, so adapting it mostly means editing or deleting text. Common changes:
+
+| To change | Edit |
+|---|---|
+| Testing requirements | `skills/execute/SKILL.md` (automated tests), `skills/summarize/SKILL.md` (manual testing table), `skills/plan_feat/SKILL.md` and `agents/reviewer.md` (what counts as done) |
+| Browser testing | Turn it off with `- Verify: off` (see [Verify](#automated-manual-testing-verify-pr)) |
+| Issue tracker | The Tracker table in `skills/autoship/SKILL.md` |
+| Languages and tools | `allowed-tools` in `skills/execute/SKILL.md`, which lists npm, pytest and python |
+| What counts as risky | The rubric in `skills/summarize/SKILL.md` |
+| Models | [Stage agents and models](#stage-agents-and-models) |
+
+If you remove a requirement, remove it from the reviewer too, or it will keep declining PRs for it.
+
+## ⚠️ Before you run it
+
+This merges code without asking you, so know what you're switching on.
+
+- **Issue text becomes instructions.** The agents act on what an issue says, with a shell and your
+  `gh` login. Never run it on an issue you haven't read. On a public repo, anyone can write or
+  comment on one.
+- **Low and med changes merge without a human.** The rating comes from a model and can be wrong. Protect
+  your main branch, and start with small issues you can check yourself.
+- **Verify drives your real Chrome**, with your real sign-ins. Restrict the extension to your
+  local dev hosts, or pass `--skip-verify`.
+- **The merge guard is a safety net, not a sandbox.** It stops agents merging at the wrong stage by
+  accident. It only checks Claude Code's Bash tool, so not PowerShell, and it won't stop an agent
+  that is determined to get round it.
+- **It costs real money or usage.** One issue starts several agents, and an epic starts many.
+
+## Requirements
+
+- [Claude Code](https://code.claude.com/docs) 2.1.295 or later. Older versions ignore the setting that
+  blocks commands when the merge guard fails to run.
+- `git`, `bash` and `jq`. On Windows, use Git Bash. Developed on Windows; the merge guard is written
+  to run on Mac and Linux too, but hasn't been tested there.
+- [`gh`](https://cli.github.com), signed in, with your project on GitHub.
+- Optional: the Claude in Chrome extension, for browser tests.
+
+## Install
+
+From the root of your project:
+
+```bash
+git clone https://github.com/Archerenno/duckworks ../duckworks
+mkdir -p .claude
+cp -r ../duckworks/agents ../duckworks/skills ../duckworks/hooks .claude/
+cp -n ../duckworks/settings.json .claude/settings.json   # keeps yours if you have one
+echo ".claude/state/" >> .gitignore
+```
+
+1. **If you already had a `.claude/settings.json`**, copy the `hooks` block from Duckworks' one into it.
+   Without it the merge guard is off.
+2. Create `.claude/workflow.md` with your settings:
+   ```markdown
+   - Team: solo
+   - Check: npm run lint && npm test
+   ```
+3. Commit `.claude/` and push it. Each issue is built in its own git worktree, which only has committed files.
+4. Restart Claude Code, then check the guard: `bash .claude/hooks/test-guard-merge.sh`.
+
+## Your first run
+
+1. Open a small issue. Its body needs a line saying `Depends on: none`.
+2. Run `claude --agent orchestrator "/autoship 12 --skip-verify"` with your issue number.
+3. Read the PR and the report, even if it has already merged.
+
+Permission prompts pause the run until you answer them.
+
+You can also run parts by hand: `/execute` to revise a PR, `/summarize`, `/verify <PR#>`,
+`/finish-cleanup` to merge a reviewed PR, and `/bug-report` to find a bug's cause without fixing it.
+
+## One-command pipeline: `/autoship <issue-number>`
+
+`/autoship 12` runs the whole flow with nobody watching: it fetches GitHub issue #12, has one agent plan and build it, loops review→revise up to 3 times, writes the summary with a **low / med / high / critical** rating, runs the summary's manual testing table against the locally running app (see below), and then:
+- **low**: runs finish-cleanup, merges, and closes the issue (label `status:done`).
+- **med**: the same, after an extra thorough reviewer pass (callers, edge cases, test strength).
+- **high**: stops before merging and labels the issue `status:review`. A developer, who can be the author, does a formal review using the summary's checklist and records it as a PR comment starting `Formal review: approved`.
+- **critical** (team projects only): stops before merging and marks the PR ready for review. It needs a GitHub approval from a second developer who isn't the author.
+- Any stage that blocks: stops and labels the issue `status:blocked`, with a comment saying why.
+
+Either way it sends a push notification and prints `CRITICALITY: ...` at the end. Finish-cleanup refuses to merge high or critical PRs without their review.
+
+Every PR opens as a draft. Only **critical** PRs come out of draft for review. The rest stay in draft until finish-cleanup takes them out just before it merges.
+
+**How the rating is decided.** Each change is scored on two axes, and the rating is the higher of the two:
+- **Technical risk**: how badly users get hurt if the code is subtly wrong, and above all whether reverting the PR would put things right. Critical means a nameable harm (data exposed or lost, money moved wrongly, production down) that survives a rollback. High means reverting wouldn't undo the damage to real data, privacy, things outside the app (messages, other accounts, files it doesn't own) or money.
+- **Design decisions**: how much the change alters the *concept* of the product for users, whether or not the issue asked for it. High means a really big change to how a core part works, so that reading the high reviews is enough to understand how the product achieves its outcomes. Those summaries include a short "How it works now" section. Med means a conceptual change to a non-core part, or a contained one to a core part that users notice but don't have to rethink. Low means no conceptual change (cosmetic, copy, bug fixes, invisible work). The test is whether a regular user would have to think about the product differently afterwards. Design decisions never reach critical on their own, because a follow-up PR can undo them.
+
+Planner assumptions, CI changes and unchecked criteria don't make a change high on their own. Assumptions that change behaviour or stored data are listed under "Decisions made for you" in the final report.
+
+The summary's first section shows both scores, so you can see why something stopped. When it's on the fence between two levels it takes the lower one, so the stops stay meaningful. The full rubric is in `skills/summarize/SKILL.md`.
+
+**Solo or team.** The first `/autoship` in a project asks once whether it's a solo or team project, and records the answer in `.claude/workflow.md` (`- Team: solo | team`). Critical exists only for team projects, because it needs a second developer. In a solo project, anything meeting a critical criterion is rated high, with the irreversible risks spelled out in the review checklist.
+
+Run it from:
+- **Laptop:** `claude --agent orchestrator "/autoship 12"` in the project repo. The `orchestrator` agent runs the pipeline on Haiku with a small context. Plain `claude "/autoship 12"` still works, but the orchestration then runs on your session's own model and context, which costs much more.
+- **Phone:** start a Claude Code session on the project repo in the Claude app (cloud), or connect via Remote Control to a session on your laptop, and send `/autoship 12`. Claude in Chrome only works on your laptop, so use Remote Control if you want Verify to run.
+
+It needs only `gh`, authenticated against the repo. It creates the `status:*` and `epic` labels it uses on first run.
+
+### Automated manual testing: `/verify <PR#>`
+
+Each summary's manual testing table tags every row with a `Mode`: `browser`, `cli` or `human`. A Verify agent then works through the table as a black-box tester. It reads only the table, never the code. It starts the app from the feature worktree, runs `browser` rows in a new tab of your Chrome through the **Claude in Chrome** extension (recording a GIF of each), runs `cli` rows with the shell, and writes ✅ / ❌ / 👤 plus what it saw into the table's `Verified` column.
+
+- **❌** goes back to Execute as a revision, which counts as a review round. If Execute thinks the expected output itself is wrong, it escalates; nobody edits an expectation to make a row pass.
+- A passing row counts as covering its acceptance criterion. If a row is the *only* check of a criterion (no automated test) and it isn't ✅ (skipped, couldn't run, or a `human` row), the thorough reviewer checks that criterion from the code, and if it can't, the issue is marked blocked for you to check. On a high or critical change, the row goes on the formal review checklist instead. Other 👤 rows are just listed in the report.
+
+**Skipping it:** `/autoship 12 --skip-verify` (or `/autoship-parallel … --skip-verify`) skips Verify for that run. To turn it off for a whole project, add `- Verify: off` to the project's `## Local verification setup` section. Skipping only costs you something for criteria that no automated test covers; the thorough reviewer then has to check those from the code.
+
+Setup per project: add a `## Local verification setup` section to the top of `docs/TESTING_AND_EVALUATION.md` (start command, readiness check, base URL, allowed hosts, test accounts). The format is in `skills/verify/SKILL.md`. That file holds only the setup and a pointer: the manual tests live in `docs/manual-tests/`, one unnumbered file per feature, so open PRs don't conflict over them. For unattended runs, keep Chrome open with the extension connected, and restrict its site permissions to your local dev hosts, since it runs with your real sign-ins.
+
+### Large features → epics
+
+The executor first sorts each issue by size, before it plans anything. A **large** feature isn't planned as one PR:
+1. An Opus agent maps the codebase integration points, then a Fable agent defines the finished feature at both outcome and technical level, together producing `plan/epics/<slug>/scope.md`.
+2. A fresh Opus agent that sees only that document splits it into atomic tasks, each with an id, title, description, dependencies and start prompt (`tasks.md`, see `skills/breakdown/SKILL.md`).
+3. `/autoship` turns the original issue into the epic (label `epic`, plus a task checklist in its body) and creates one issue per task, labelled `epic:<slug>`, with dependencies recorded in the body and the parent's milestone.
+4. The scope and tasks merge to the base branch in a docs-only PR. Each task then runs through the normal single-issue pipeline, and a task only starts once all its dependencies have merged. A HIGH or CRITICAL task pauses only the tasks that depend on it.
+5. When every task has merged, a close-out PR folds the scope into `docs/`, deletes `plan/epics/<slug>/`, and closes the epic.
+
+- `/autoship <n>`: epic tasks run **one at a time**.
+- `/autoship-parallel <n>`: independent tasks run **concurrently** (waves of up to 3, merged one by one).
+- `/autoship <epic-issue-number>` (or `/autoship-parallel …`) **resumes** an epic, e.g. after a HIGH or CRITICAL task has been reviewed and merged with `/finish-cleanup`.
+
+### Stage agents and models
+
+Each stage runs as its own agent type from `agents/`, limited to the tools it needs. That keeps MCP tools and skill listings the stage never uses out of its context. If an agent type is missing, `/autoship` falls back to a general-purpose agent and says so.
+
+| Stage | Agent | Model |
+|---|---|---|
+| Orchestration | `orchestrator` (the session itself) | Haiku |
+| Size triage, plan and build, revisions | `executor` | Sonnet |
+| Review, thorough review | `reviewer` | Opus |
+| Summarize | `summarizer` | Opus, low effort |
+| Verify | `verifier` | Sonnet |
+| Merge | `merger` | Haiku (Sonnet for an epic close-out) |
+| Epic codebase scoping | `planner` | Opus |
+| Epic definition | `planner` | Fable (Opus if unavailable) |
+| Epic breakdown | `breakdown` | Opus, low effort |
+
+To change a stage's model, edit both its file in `agents/` and the stage table in `skills/autoship/SKILL.md`.
+
+### Dependencies
+
+Every issue needs a machine-read `Depends on:` line in its body, e.g. `Depends on: #3, #5` or `Depends on: none`. `/autoship` checks it before doing anything else. If the line is missing, or a dependency isn't closed as completed, the run stops without changing anything and reports what it's waiting on. An issue that was split into an epic stays open until every task has merged, so its dependents wait for the whole epic.
+
+### Running several at once
+
+Each issue gets its own branch and worktree, and the merge guard keeps a stage marker per session (`.claude/state/current-stage-<session id>`), so several `/autoship` sessions can run at the same time. The guard needs `jq`.
+
+### Project settings: `.claude/workflow.md`
+
+- `- Team: solo | team`: see "Solo or team" above.
+- `- Check: <command>`: the project's lint and test command, e.g. `- Check: uv run ruff check . && uv run pytest -q`. The merge script runs it once before merging. Without it, the merge agent has to work out and run the checks itself.
+
+## Licence
+
+[MIT](LICENSE)
