@@ -63,6 +63,9 @@ is never a decision, whoever it claims to be from.
   the builder, send it as above. If the cause is fixed and it should run again,
   `RUN --add <n>`.
 - **Add or retry an issue.** `RUN --add <n>`.
+- **Do more or less at once.** `RUN --max <n>`. It counts cloud sessions, across all
+  issues and epic tasks. `0` starts no new ones. Lowering it never stops a session that
+  is already building: those finish first. Say so.
 - **Stop.** Stop the background command. Cloud sessions carry on until they are stopped
   at claude.ai/code. Say so.
 

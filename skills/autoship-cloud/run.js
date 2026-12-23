@@ -4,6 +4,7 @@
 // Usually started from a Claude chat with /autoship-run, which also uses these:
 //   run.js --next         wait until something needs the human, then print the news
 //   run.js --add 16       add an issue to the run, or retry one
+//   run.js --max 5        change how many build at once in the active run (0: start no more)
 //   run.js --approve 12   merge a high or critical PR the human has just approved
 // While the cloud works, this only polls GitHub, so it uses almost no memory. Local
 // agents run one at a time and exit when done. All progress is in the issues' status
@@ -18,7 +19,7 @@ const path = require('path');
 const args = process.argv.slice(2);
 const issues = [];
 let verify = false, max = 3, hours = 4, wait = true;
-const usage = 'usage: node .claude/skills/autoship-cloud/run.js <issue> [issue ...] [--verify] [--max 3] [--hours 4] [--no-wait]\n       run.js --next | --add <issue> | --approve <issue>';
+const usage = 'usage: node .claude/skills/autoship-cloud/run.js <issue> [issue ...] [--verify] [--max 3] [--hours 4] [--no-wait]\n       run.js --next | --add <issue> | --approve <issue> | --max <n>';
 const die = (m) => { console.error(m); process.exit(1); };
 const testing = !!process.env.AUTOSHIP_TEST; // a script that stands in for gh, git and claude
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,6 +43,13 @@ if (args[0] === '--add' || args[0] === '--approve') {
   if (!n) die(usage);
   if (!alive(lock().pid)) die('No run is active here. Start one with: run.js ' + n);
   fs.appendFileSync(INBOX, args[0].slice(2) + ' ' + n + '\n');
+  console.log('Passed on. The run picks it up within a minute.');
+  process.exit(0);
+}
+if (args[0] === '--max' && args.length === 2) {
+  if (!/^\d+$/.test(args[1])) die(usage);
+  if (!alive(lock().pid)) die('No run is active here. Give --max along with the issues when you start one.');
+  fs.appendFileSync(INBOX, 'max ' + args[1] + '\n');
   console.log('Passed on. The run picks it up within a minute.');
   process.exit(0);
 }
@@ -257,7 +265,7 @@ function step(n) { // looks at one issue; returns true while it is still moving
     return note(n, 'waiting on ' + list, waiting.every(live) ? 'held' : 'you');
   }
   const building = [...items.values()].filter((x) => x.launched && x.note.startsWith('building')).length;
-  if (building >= max) return note(n, 'waiting for a free slot (--max ' + max + ')');
+  if (building >= max) return note(n, max ? 'waiting for a free slot (--max ' + max + ')' : 'waiting: new cloud sessions are paused');
   return launch(i);
 }
 
@@ -267,7 +275,10 @@ function readInbox() {
   fs.writeFileSync(INBOX, '');
   for (const l of text.trim().split('\n')) {
     const [what, num] = l.split(' '), n = Number(num);
-    if (what === 'add') {
+    if (what === 'max') {
+      max = n;
+      say(max ? 'now building up to ' + max + ' at once' : 'paused: no new cloud sessions will start');
+    } else if (what === 'add') {
       if (busyLocally(n)) continue;
       const epic = items.has(n) ? items.get(n).epic : undefined;
       items.delete(n);

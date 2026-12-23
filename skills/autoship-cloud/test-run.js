@@ -102,6 +102,11 @@ scenario('lands a PR again after the human asks for changes', { 1: { result: 're
 scenario('retries a blocked issue when asked', { 1: { result: 'blocked' } }, ['1'], (s) => s.log[1] === 'cloud 1' && s.log.length >= 2, { ...H({ when: 'blocked', say: 'add 1' }), human: { 1: { looks: 0, when: 'blocked', say: 'add 1' } }, once: true });
 scenario("sending an issue back to the start isn't mistaken for a split", { 1: { result: 'blocked' } }, ['1'], (s) => !seq(s).includes('split') && s.log[1] === 'cloud 1', { ...H({ when: 'blocked', label: 'brief' }), once: true });
 scenario('adds an issue to a run', { 1: { result: 'review' }, 5: {} }, ['1'], (s) => s.log.includes('cloud 5') && s.log.includes('/autoship-land 5') && s.issues[1].done, { human: { 1: { looks: 0, when: 'review', say: 'add 5\napprove 1' } } });
+const raise = (n) => ({ human: { 1: { looks: 0, when: 'review', say: 'max ' + n + '\nadd 2\nadd 3\nadd 4\napprove 1' } } });
+scenario('raises --max during a run', { 1: { result: 'review' }, 2: {}, 3: {}, 4: {} }, ['1', '--max', '1'], (s) => s.most === 3 && s.issues[4].done, raise(3));
+scenario('lowers --max during a run', { 1: { result: 'review' }, 2: {}, 3: {}, 4: {} }, ['1', '--max', '3'], (s) => s.most === 1 && s.issues[4].done, raise(1));
+scenario('pauses at --max 0, then carries on', { 1: { result: 'review' }, 2: {}, 3: { labels: ['status:review'] } }, ['1', '3'], (s, o) => /new cloud sessions are paused/.test(o) && s.issues[2].done,
+  { human: { 1: { looks: 0, when: 'review', say: 'max 0\nadd 2\napprove 1' }, 3: { looks: -40, when: 'review', say: 'max 2\napprove 3' } } });
 scenario('ignores an approval for an issue that is not in review', { 1: { result: 'review' }, 5: {} }, ['1'], (s, o) => !seq(s).includes('issue #5') && /#5 is not waiting for a review/.test(o), { human: { 1: { looks: 0, when: 'review', say: 'approve 5\napprove 1' } } });
 scenario('stops first if the skill is not pushed', { 1: {} }, ['1'], (s, o, code) => code === 1 && !s.log.length && /commit and push/.test(o), { notPushed: true });
 scenario('rejects bad arguments', { 1: {} }, ['1', '--nope'], (s, o, code) => code === 1 && !s.log.length);

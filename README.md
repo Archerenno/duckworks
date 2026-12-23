@@ -230,7 +230,8 @@ Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's no
 ```
 
 - It starts a cloud session for each issue, 3 at a time in total (`--max` changes this). Tasks of an issue that gets
-  split share the same limit.
+  split share the same limit. To change it during a run, tell the chat, e.g. "go up to 6" or "start no more for now".
+  Lowering it lets sessions that are already building finish.
 - When one is built, a local agent checks the PR, runs Verify if needed, merges it and exits. They run one at a
   time. `--verify` tests every PR in Chrome first.
 - Claude tells you in the chat when an issue needs you. Ask questions there, approve a PR, or say what to change:
