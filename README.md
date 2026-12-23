@@ -131,7 +131,8 @@ The summary's first section shows both scores, so you can see why something stop
 
 Run it from:
 - **Laptop:** `claude --agent orchestrator "/autoship 12"` in the project repo. The `orchestrator` agent runs the pipeline on Haiku with a small context. Plain `claude "/autoship 12"` still works, but the orchestration then runs on your session's own model and context, which costs much more.
-- **Phone:** start a Claude Code session on the project repo in the Claude app (cloud), or connect via Remote Control to a session on your laptop, and send `/autoship 12`. Claude in Chrome only works on your laptop, so use Remote Control if you want Verify to run.
+- **Cloud:** builds on Anthropic's machines instead of your laptop. See [Running in the cloud](#running-in-the-cloud).
+- **Phone:** connect via Remote Control to a session on your laptop and send `/autoship 12`, or start a cloud session on the repo in the Claude app and send `/autoship-cloud 12`. Plain `/autoship` doesn't work in a cloud session.
 
 It needs only `gh`, authenticated against the repo. It creates the `status:*` and `epic` labels it uses on first run.
 
@@ -203,6 +204,61 @@ Every issue needs a machine-read `Depends on:` line in its body, e.g. `Depends o
 ### Running several at once
 
 Each issue gets its own branch and worktree, and the merge guard keeps a stage marker per session (`.claude/state/current-stage-<session id>`), so you can work on separate issues at the same time by starting one `/autoship` session for each, in its own terminal. Pass `--skip-verify` to all but one of them: Verify uses your one Chrome browser and the app's local port, so two at once would collide. The guard needs `jq`.
+
+### Running in the cloud
+
+If your laptop's memory is the limit, build in [Claude Code cloud sessions](https://code.claude.com/docs/en/claude-code-on-the-web).
+Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's normal limits.
+
+| Where | What runs |
+|---|---|
+| Cloud: `/autoship-cloud 12` | Plan, build, review, summary and rating, up to a finished draft PR |
+| Laptop: `/autoship-land` | Verify when a PR needs it, then the merge, one PR at a time |
+
+**Set up once per project**
+
+1. Commit `.claude/` to the branch you start from. A cloud session only sees committed files, so
+   this doesn't work if `.claude/` is in your `.gitignore`.
+2. Connect GitHub: install the Claude GitHub App on the repo, or run `/web-setup` in Claude Code.
+3. If the project needs more than its package manager to run its tests, add a setup script to the
+   [cloud environment](https://code.claude.com/docs/en/cloud-environments). Don't put secrets in its variables.
+
+**Start some issues.** Run this in a normal terminal, in the project. `claude --cloud` starts a session
+and returns, so a loop starts several. In PowerShell:
+
+```powershell
+foreach ($n in 12, 14, 15) { claude --cloud "Read .claude/skills/autoship-cloud/SKILL.md and follow it. ARGUMENTS: $n" }
+```
+
+In bash:
+
+```bash
+for n in 12 14 15; do claude --cloud "Read .claude/skills/autoship-cloud/SKILL.md and follow it. ARGUMENTS: $n"; done
+```
+
+Follow them at [claude.ai/code](https://claude.ai/code) or in the Claude app. Check that each session is in Auto mode, or
+it may wait for permission. The orchestrator runs on the session's own model, so choosing
+Haiku there costs less; the stage agents keep their own models.
+
+**Merge what's finished**, on your laptop:
+
+```
+claude --agent orchestrator "/autoship-land"
+```
+
+That is your approval to merge every waiting low and med PR. Name issues to land only those, or add
+`--verify` to test each one in Chrome first. It refuses a PR if code changed after its last review.
+
+Things to know:
+
+- Labels show where an issue is: `status:cloud` (being built), `status:built` (ready to land),
+  `status:review` (high or critical, waiting for your review).
+- Large issues stop and ask for `/autoship` on the laptop, which splits them. You can then run the tasks in
+  the cloud, once their dependencies have merged. Don't run `/autoship <epic>` and cloud tasks of the same
+  epic at once: `/autoship` starts any ready task you haven't started yet.
+- If a session dies, start it again with `12 --resume` as the arguments. Pushed work is kept.
+- `gh issue` and `gh pr` are blocked in cloud sessions, so `skills/autoship-cloud/gh.sh` does the same jobs over
+  GitHub's REST API. If you change a skill to use a new `gh` option, add it there too.
 
 ### Project settings: `.claude/workflow.md`
 

@@ -16,7 +16,8 @@ developer). Low and med changes ship automatically, so be strict about when
 you stop and escalate.
 
 **Mode.** `/autoship` runs in `MODE=sequential`. `/autoship-parallel` runs this same
-file in `MODE=parallel`. Mode only matters for large features (see `epic.md`).
+file in `MODE=parallel`. Those two differ only for large features (see `epic.md`).
+`/autoship-cloud` runs it in `MODE=cloud`, with its own changes to the steps.
 
 **Skipping Verify.** Verify (Step 5, the Claude in Chrome testing) is on by
 default. Set `SKIP_VERIFY` if either:
@@ -96,7 +97,9 @@ Never delete issues, epics or labels you created.
 ## Step 0: Intake
 
 1. Read `$ARGUMENTS`. If it's missing or malformed, stop and say so.
-2. Fetch it. If it doesn't exist or is closed, stop.
+2. Fetch it. If it doesn't exist or is closed, stop. Unless `MODE=cloud`, also
+   stop if it is labelled `status:cloud` (a cloud session is building it) or
+   `status:built` (it is ready for `/autoship-land`), and say which.
    Run the **dependency gate** below next. It always runs, before
    any label, branch or file changes, for plain issues, epics and epic tasks
    alike. Once it passes:

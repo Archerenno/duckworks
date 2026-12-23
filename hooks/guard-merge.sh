@@ -6,7 +6,7 @@
 # Claude Code tracks natively, so it only holds if every skill's Step 0 runs.
 #
 # Blocked outside finish-cleanup:
-#   - gh pr merge
+#   - gh pr merge, and the gh api routes that merge or turn on auto-merge
 #   - git merge, except the cases below
 #   - rm / git rm on anything under plan/ or docs/summaries/
 # Always allowed:
@@ -78,6 +78,14 @@ function check_merge(w, from, n, dir,   i, refs, ref, resume) {
   block("git merge of anything other than main, master or dev")
 }
 
+# gh api can merge without "gh pr merge". Cloud sessions use it for everything.
+function check_api(w, from, n,   i) {
+  for (i = from; i <= n; i++) {
+    if (w[i] ~ /(^|\/)pulls\/[^\/]+\/(merge|ccr\/auto_merge)([\/?]|$)/ || w[i] ~ /(^|\/)repos\/[^\/]+\/[^\/]+\/merges([\/?]|$)/) block("merging through gh api")
+    else if (w[i] ~ /mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch/) block("merging through gh api")
+  }
+}
+
 # One simple command: w[1..n].
 function simple(w, n,   i, j, c, dir) {
   i = 1
@@ -100,7 +108,7 @@ function simple(w, n,   i, j, c, dir) {
     j = 0
     for (i++; i <= n; i++) {
       if (w[i] ~ /^(-R|--repo)$/) i++
-      else if (w[i] !~ /^-/) { j++; if (j == 1 && w[i] != "pr") return; if (j == 2) { if (w[i] == "merge") block("gh pr merge"); return } }
+      else if (w[i] !~ /^-/) { j++; if (j == 1 && w[i] == "api") { check_api(w, i + 1, n); return }; if (j == 1 && w[i] != "pr") return; if (j == 2) { if (w[i] == "merge") block("gh pr merge"); return } }
     }
   } else if (c ~ /^(bash|sh|zsh|dash)$/) {
     for (i++; i <= n; i++) if (w[i] ~ /^-[a-z]*c$/) { scan(w[i + 1]); return }
