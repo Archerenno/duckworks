@@ -273,9 +273,30 @@ Things to know:
 - `gh issue` and `gh pr` are blocked in cloud sessions, so `skills/autoship-cloud/gh.sh` does the same jobs over
   GitHub's REST API. If you change a skill to use a new `gh` option, add it there too.
 
+### Working through a backlog: `/work-backlog`
+
+`/autoship-run` does the issues you name and ends. `/work-backlog` takes no numbers and doesn't end: it keeps
+picking up ready issues, and waits for new ones when there are none.
+
+```
+/work-backlog
+/work-backlog --max speed
+```
+
+**It's off unless the project turns it on**, with `- Backlog: on` in a committed and pushed `.claude/workflow.md`.
+It merges work you never named, so only turn it on where you'd accept that.
+
+It picks open issues that **you** wrote (on a public repo, anyone can open one), labelled `status:brief`, not labelled
+`later`, with every `Depends on:` issue finished. Issues labelled `next` go first, then `bug`, then tasks of an epic,
+then the oldest. It splits large issues by itself. A blocked issue, or a PR waiting for your review, holds up only
+what depends on it. While CI is failing on the base branch, only `next` issues start, so you can queue the fix.
+
+It paces itself with `--max steady` unless you say otherwise. Stop it by telling the chat.
+
 ### Project settings: `.claude/workflow.md`
 
 - `- Team: solo | team`: see "Solo or team" above.
+- `- Backlog: on`: allows [`/work-backlog`](#working-through-a-backlog-work-backlog). Off if missing.
 - `- Check: <command>`: the project's lint and test command, e.g. `- Check: uv run ruff check . && uv run pytest -q`. The merge script runs it once before merging. Without it, the merge agent has to work out and run the checks itself.
 
 ## Licence
