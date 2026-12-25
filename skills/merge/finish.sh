@@ -16,11 +16,12 @@ done
 [ "$staged" = yes ] || die "stage marker is not finish-cleanup: do Step 0 first"
 
 # Stops a merge that the rating doesn't cover: code changed after it was given, or it is high or
-# critical without its approval. Bringing the base in cleanly doesn't count as a change. A merge
-# whose conflicts were resolved by hand does.
+# critical without its approval. Bringing the base in cleanly doesn't count as a change. Conflicts
+# resolved by hand in the merge commit need a review, but no new rating: the summary's
+# 'Conflict fix reviewed:' line names the last merge that had one.
 trusted='(.authorAssociation | IN("OWNER","MEMBER","COLLABORATOR"))'
 check_rating() { # <pr> <summary> <base>
-  local pr=$1 summary=$2 base=$3 at=HEAD text levels level rated since plain merged changed n
+  local pr=$1 summary=$2 base=$3 at=HEAD text levels level rated since fixed plain merged changed n
   if ! git cat-file -e "HEAD:$summary" 2>/dev/null; then
     # An earlier run removed it. What it said still counts.
     at=$(git log -1 --format=%H --diff-filter=D "origin/$base..HEAD" -- "$summary")
@@ -37,9 +38,13 @@ check_rating() { # <pr> <summary> <base>
   [ -n "$rated" ] || rated=$(git log -1 --format=%H -G'[Cc]riticality:' "$at" -- "$summary")
   git merge-base --is-ancestor "$rated" "$at" 2>/dev/null || die "RERATE: the rated commit $rated is not on this branch"
   plain=$(git -c core.quotepath=off log --no-merges --name-only --format= HEAD "^$rated" "^origin/$base") || die "can't list the changes since the rating"
-  merged=$(git -c core.quotepath=off log --merges --remerge-diff --name-only --format= HEAD "^$rated" "^origin/$base") || die "can't check merges since the rating (needs git 2.35 or later)"
-  changed=$(printf '%s\n' "$plain" "$merged" | grep -vE '^(docs/|plan/|README\.md$|$)' | sort -u || true)
+  fixed=$(sed -nE 's/^[-*[:space:]]*Conflict fix reviewed:[^0-9a-f]*([0-9a-f]{7,40}).*/\1/p' <<<"$text" | tail -1)
+  git merge-base --is-ancestor "${fixed:-none}" "$at" 2>/dev/null || fixed=$rated
+  merged=$(git -c core.quotepath=off log --merges --remerge-diff --name-only --format= HEAD "^$rated" "^$fixed" "^origin/$base") || die "can't check merges since the rating (needs git 2.35 or later)"
+  changed=$(grep -vE '^(docs/|plan/|README\.md$|$)' <<<"$plain" | sort -u || true)
   [ -z "$changed" ] || die "RERATE: changed after it was rated $level: $(tr '\n' ' ' <<<"$changed")"
+  changed=$(grep -vE '^(docs/|plan/|README\.md$|$)' <<<"$merged" | sort -u || true)
+  [ -z "$changed" ] || die "CONFLICT_UNREVIEWED: conflicts fixed by hand, not yet reviewed, in: $(tr '\n' ' ' <<<"$changed")"
   case "$level" in low|med) return 0;; esac
   since=$(git log -1 --format=%ct -G'([Cc]riticality|Rated):' "$at" -- "$summary")
   if [ "$level" = high ]; then

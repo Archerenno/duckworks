@@ -115,7 +115,7 @@ You can also run parts by hand: `/execute` to revise a PR, `/summarize`, `/verif
 - **critical** (team projects only): stops before merging and marks the PR ready for review. It needs a GitHub approval from a second developer who isn't the author.
 - Any stage that blocks: stops and labels the issue `status:blocked`, with a comment saying why.
 
-Either way it sends a push notification and prints `CRITICALITY: ...` at the end. Finish-cleanup refuses to merge high or critical PRs without their review. Its script (`skills/merge/finish.sh`) checks this, and also refuses if code changed after the PR was rated, such as when a merge conflict was fixed. The pipeline then reviews, summarizes and rates it again, and the new rating decides.
+Either way it sends a push notification and prints `CRITICALITY: ...` at the end. Finish-cleanup refuses to merge high or critical PRs without their review. Its script (`skills/merge/finish.sh`) checks this, and also refuses if code changed after the PR was rated. The pipeline then reviews, summarizes and rates it again, and the new rating decides. Fixing a merge conflict in code only needs a new review, unless the reviewer finds that it changed how the software works or is built.
 
 Every PR opens as a draft. Only **critical** PRs come out of draft for review. The rest stay in draft until finish-cleanup takes them out just before it merges.
 

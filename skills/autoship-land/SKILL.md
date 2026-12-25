@@ -55,7 +55,7 @@ with the reason, so nobody waits on it. An issue that isn't labelled
 5. **Merge.** Set the issue **in progress**, then do the low / med part of
    `autoship` Step 7: spawn a `merger` with the same inputs and
    `PIPELINE AUTHORIZATION: criticality=<low|med> assigned by /autoship for <issue-id>; the human pre-approved merging at this criticality.`
-   Handle `MERGE_CONFLICT`, `RERATE` and `NOT_APPROVED` as Step 7 says. `SKIP_VERIFY` is set
+   Handle `MERGE_CONFLICT`, `CONFLICT_UNREVIEWED`, `RERATE` and `NOT_APPROVED` as Step 7 says. `SKIP_VERIFY` is set
    unless you ran Verify in step 4. If the new rating is high or critical, set the issue
    **needs review** and don't merge it. Only when `gh pr view` shows
    `MERGED`, set the issue **done**. Otherwise escalate.

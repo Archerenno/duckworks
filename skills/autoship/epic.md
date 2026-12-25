@@ -156,8 +156,8 @@ Work in **waves**:
 4. The second and later tasks of a wave often conflict with the updated base.
    Go to Step 7 as normal and let the `merger` deal with it: it resolves
    conflicts in `docs/` and `README.md` itself. Only if it returns
-   `MERGE_CONFLICT` or `RERATE` do you follow Step 7's instructions for it, which
-   review, summarize and rate the task again before it can merge.
+   `MERGE_CONFLICT`, `CONFLICT_UNREVIEWED` or `RERATE` do you follow Step 7's
+   instructions for it.
 5. Go back to E5.1.
 
 ## E6: Close out or pause

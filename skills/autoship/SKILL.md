@@ -286,10 +286,20 @@ them: that turns a one-cent fix into a build and a review.
 If it returns `MERGE_CONFLICT: <files or failing tests>`, nothing was merged and
 other files are involved. Spawn an `executor` for a **revision**: "merge
 origin/<base> into the branch (no rebase), resolve the conflicts, make the
-tests pass on the merged code, push". Then **rate it again**, below.
-If it returns `RERATE: <reason>`, code changed after the PR was rated, and nothing was
-merged. If the plan or summary is gone from the branch, restore both from the commit before the
-one that removed them, and push. Then **rate it again**.
+tests pass on the merged code, push. Put everything the conflict needs in the merge commit
+itself, and nothing else". Then **review the conflict fix**, below.
+`CONFLICT_UNREVIEWED: <reason>` means an earlier conflict fix had no review: **review the
+conflict fix**. `RERATE: <reason>` means the code was changed after the PR was rated: **rate it
+again**. In every case nothing was merged. If the plan or summary is gone from the branch, first
+restore both from the commit before the one that removed them, and push.
+
+**Review the conflict fix:** one `reviewer` round, with `CONFLICT_FIX: <merge commit>`. If it's
+declined, escalate. Otherwise it also says one of these:
+- `CONFLICT_ONLY`: the PR works and is built as before, so the summary and rating stand. Don't
+  spawn a summarizer. Under the summary's `Criticality:` line, add or replace
+  `Conflict fix reviewed: <merge commit>`, set `Reviewed` in any `## Cloud handoff` to the same
+  commit, commit, push, and spawn the `merger` again.
+- `CHANGES_PR: <what>`, or neither: **rate it again** from its step 2, as this was its review.
 
 **Rate it again:**
 1. One `reviewer` round. If it's declined, escalate.
@@ -299,9 +309,12 @@ one that removed them, and push. Then **rate it again**.
    the commit just reviewed.
 3. Steps 5 and 6, with `SKIP_VERIFY` as it was for the last rating.
 4. Step 7 from the top, by the **new** rating. If it is now high or critical, it waits for the
-   human like any other. If the merger returns `MERGE_CONFLICT` or `RERATE` a second time, escalate.
+   human like any other.
 
-Never spawn the merger after a code change without doing this. `finish.sh` checks it and refuses.
+Never spawn the merger after a code change or conflict fix without doing this. `finish.sh` checks
+it and refuses. Never write a `Conflict fix reviewed:` line without that review.
+
+If the merger returns `MERGE_CONFLICT`, `CONFLICT_UNREVIEWED` or `RERATE` a second time, escalate.
 
 If the merger returns `NOT_APPROVED`, the PR is high or critical: set the issue **needs review**.
 Never post an approval yourself.

@@ -78,7 +78,15 @@ prepare; stops "an older summary without a Rated line is covered too" "RERATE.*s
 setup; echo mine > src/a.txt; commit feature; rate low
 on_base "echo theirs > src/a.txt" base1
 git fetch -q; git merge -q origin/main >/dev/null 2>&1; echo both > src/a.txt; git add -A; git commit -q --no-edit
-prepare; stops "a code conflict resolved by hand after the rating" "RERATE.*src/a.txt"
+prepare; stops "a conflict fix nobody reviewed" "CONFLICT_UNREVIEWED.*src/a.txt"
+fix=$(git rev-parse HEAD); echo "Conflict fix reviewed: $fix" >> $s; commit reviewed; echo y > src/b.txt; commit change
+prepare; stops "a reviewed conflict fix doesn't cover a later change" "RERATE.*src/b.txt"
+git reset -q --hard HEAD~1; git push -qf origin feat/x 2>/dev/null
+on_base "echo again > src/a.txt" base2
+git fetch -q; git merge -q origin/main >/dev/null 2>&1; echo all > src/a.txt; git add -A; git commit -q --no-edit
+prepare; stops "nor a second conflict fix" "CONFLICT_UNREVIEWED.*src/a.txt"
+echo "Conflict fix reviewed: $(git rev-parse HEAD)" >> $s; commit reviewed
+prepare; ok "once reviewed, a conflict fix needs no new rating" '[ $code = 0 ]'
 
 setup; on_base "seq 9 > src/n.txt" base0; rm -r plan docs/summaries; git fetch -q; git reset -q --hard origin/main
 mkdir -p plan docs/summaries; echo p > plan/x.md; sed -i 's/^1$/mine/' src/n.txt; commit feature; rate low

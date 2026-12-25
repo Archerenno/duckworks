@@ -115,6 +115,8 @@ blocked the issue:
    Step 4 again, so the summary never describes an older build. The new rating can be higher
    or lower, and Step 7 follows the new one. Step 6's floor for more than one review round
    counts every round the PR has had, including those before this change.
+   **Only a conflict to fix, and nothing else asked for?** Then do "Review the conflict fix" in
+   `autoship` Step 7 instead. On `CONFLICT_ONLY` the summary and rating stay as they are.
 5. Replace the handoff section, or add it if a laptop build left none, so `Reviewed` is the
    new commit. In the Step 7 comment, give both ratings, e.g. `Rated med (was high): <why>`.
 

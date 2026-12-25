@@ -154,8 +154,12 @@ undone a conflicting merge. In the pipeline, stop and return
 `MERGE_CONFLICT: <files or failing tests>`. Otherwise tell the human, and
 suggest `/execute` on the same branch to merge the base in, followed by a review.
 
+**If it reports `CONFLICT_UNREVIEWED`**, conflicts in code were fixed by hand and nobody has
+reviewed that. In the pipeline, stop and return `CONFLICT_UNREVIEWED: <reason>`. Otherwise tell the
+human, and suggest a review of the merge commit.
+
 **If it reports `RERATE`**, code changed after the PR was rated, so nobody knows whether it still
-may merge. Never edit the `Rated:` or `Criticality:` line to get past this. In the pipeline, stop
+may merge. Never edit the `Rated:`, `Criticality:` or `Conflict fix reviewed:` line to get past this. In the pipeline, stop
 and return `RERATE: <reason>`. Otherwise tell the human, and suggest a review and then
 `/summarize` on the same branch.
 
