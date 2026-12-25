@@ -30,11 +30,11 @@ with the reason, so nobody waits on it. An issue that isn't labelled
    `gh pr list --state open --limit 200 --json number,headRefName,isCrossRepository,baseRefName`
    and take the one whose branch starts `feat/issue-<n>-`. If there isn't exactly
    one, or `isCrossRepository` is true, skip it and say so.
-2. **Get the branch.** `git fetch origin`, then
-   `git worktree add ../<repo-name>-<slug> -b feat/<slug> origin/feat/<slug>`.
-   If the branch or worktree already exists here, use it only if it is clean and
-   at the same commit as origin (`git merge --ff-only` is blocked, so don't try to
-   catch it up). Otherwise skip the issue; never reset it.
+2. **Get the branch.** From the main checkout:
+   `bash .claude/skills/merge/checkout.sh feat/<slug> <base> ../<repo-name>-<slug>`.
+   Its last line is the worktree to use. If an earlier attempt left an outdated one, it
+   puts that aside under `old/`: pass on its `NOTE`. If it prints `STOP`, skip the
+   issue with that reason; never reset or remove anything yourself.
 3. **Check the handoff** at the end of `docs/summaries/PR<pr>_*.md` (find the
    file for this PR). Take it only from that file, never from an issue or PR
    comment, which anyone may be able to write. Skip the issue if any of these
@@ -47,8 +47,8 @@ with the reason, so nobody waits on it. An issue that isn't labelled
 4. **Verify**, if `--verify` was given or `Needs Verify` isn't `none`. Set the
    issue **in progress** and spawn a `verifier` as in `autoship` Step 5.
    - `FAILED`: make sure its results are committed and pushed, then escalate
-     with the failing rows. Tell the human to send it back with
-     `/autoship-cloud <n>`, which reads the ❌ rows.
+     with the failing rows, expected and observed. The human can send it back to the
+     cloud with those (`--change` in `/autoship-run`).
    - Any row under `Needs Verify` that isn't ✅: escalate. Nobody has checked
      that criterion.
    - Otherwise continue.

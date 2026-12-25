@@ -16,6 +16,10 @@ You may be run multiple times on the same feature (once after each revision
 cycle). Running you again simply regenerates a fresh summary reflecting the
 current state. Only the final summary before the merge matters.
 
+If you were given `CHANGE REQUESTED:`, the human has probably read the previous summary. Update
+every section the change affects, testing table and docs included, and open "what was built" with a
+short paragraph on what they asked for and what is different now.
+
 ## Step 0
 
 Write `summarize` to this session's stage marker (`.claude/state/current-stage-<session id>`):
@@ -150,6 +154,11 @@ feel what breaks:
 So a change is **high** for one of two reasons only: it is hard or
 impossible to undo, or the human needs to read about it to understand how
 the product works. Everything else is med or low.
+
+**Rate from scratch on every run.** After a change, judge the whole PR as it now stands,
+not just the latest commits, and don't start from the old rating: it may go up or down.
+If you were given `RE-RATE:`, add a line `- Before the change: <old level>. <why it moved,
+or why it didn't>` to section 1.
 
 Score each axis separately. **The rating is the higher of the two.** Design
 decisions can reach **high** but never **critical**: a conceptual change

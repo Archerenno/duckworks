@@ -76,9 +76,10 @@ against the PR's current head commit
 
 If any precondition fails, stop.
 
-**No local worktree?** A PR built by `/autoship-cloud` only exists on GitHub. Run
-`git fetch origin`, then
-`git worktree add ../<repo-name>-<slug> -b <branch> origin/<branch>`.
+**No worktree in your prompt?** A PR built or changed by `/autoship-cloud` may exist only on
+GitHub, or be newer there than an old worktree here. From the main checkout run
+`bash .claude/skills/merge/checkout.sh <branch> <base> ../<repo-name>-<slug>` and use the
+worktree its last line names. If it prints `STOP`, stop with that reason.
 
 ## Epic modes (docs-only PRs from `/autoship`)
 
