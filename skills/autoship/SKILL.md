@@ -262,8 +262,8 @@ anchored on theirs.
   or critical). Don't spawn an executor for it.
 - `APPROVED` on its own: continue.
 
-If you raised the rating anywhere in this step, append a line saying so to
-the summary's criticality section yourself, then commit and push it. If it is now
+If you raised the rating anywhere in this step, change the summary's `Criticality:` line to the
+new level and add a line under it saying why, then commit and push it. The merge script reads that line. If it is now
 **critical**, run `gh pr ready <n>` and comment that it needs approval from a
 developer other than the author.
 
@@ -286,10 +286,40 @@ them: that turns a one-cent fix into a build and a review.
 If it returns `MERGE_CONFLICT: <files or failing tests>`, nothing was merged and
 other files are involved. Spawn an `executor` for a **revision**: "merge
 origin/<base> into the branch (no rebase), resolve the conflicts, make the
-tests pass on the merged code, push". Then do one `reviewer` round. If it's
-approved, spawn the `merger` again. If it's declined, or returns
-`MERGE_CONFLICT` a second time, escalate.
-Then re-query the PR state yourself (`gh pr view <n> --json state`). Only if
+tests pass on the merged code, push. Put everything the conflict needs in the merge commit
+itself, and nothing else". Then **review the conflict fix**, below.
+`CONFLICT_UNREVIEWED: <reason>` means an earlier conflict fix had no review: **review the
+conflict fix**. `RERATE: <reason>` means the code was changed after the PR was rated: **rate it
+again**. In every case nothing was merged. If the plan or summary is gone from the branch, first
+restore both from the commit before the one that removed them, and push.
+
+**Review the conflict fix:** one `reviewer` round, with `CONFLICT_FIX: <merge commit>`. If it's
+declined, escalate. Otherwise it also says one of these:
+- `CONFLICT_ONLY`: the PR works and is built as before, so the summary and rating stand. Don't
+  spawn a summarizer. Under the summary's `Criticality:` line, add or replace
+  `Conflict fix reviewed: <merge commit>`, set `Reviewed` in any `## Cloud handoff` to the same
+  commit, commit, push, and spawn the `merger` again.
+- `CHANGES_PR: <what>`, or neither: **rate it again** from its step 2, as this was its review.
+
+**Rate it again:**
+1. One `reviewer` round. If it's declined, escalate.
+2. Step 4, with `RE-RATE: changed after it was rated <old level>`. Take the assumptions and
+   earlier review rounds from the old summary if you don't have them, and count this round too.
+   If the old summary has a `## Cloud handoff` section, put it back at the end with `Reviewed` as
+   the commit just reviewed.
+3. Steps 5 and 6, with `SKIP_VERIFY` as it was for the last rating.
+4. Step 7 from the top, by the **new** rating. If it is now high or critical, it waits for the
+   human like any other.
+
+Never spawn the merger after a code change or conflict fix without doing this. `finish.sh` checks
+it and refuses. Never write a `Conflict fix reviewed:` line without that review.
+
+If the merger returns `MERGE_CONFLICT`, `CONFLICT_UNREVIEWED` or `RERATE` a second time, escalate.
+
+If the merger returns `NOT_APPROVED`, the PR is high or critical: set the issue **needs review**.
+Never post an approval yourself.
+
+After the merger finishes, re-query the PR state yourself (`gh pr view <n> --json state`). Only if
 it is `MERGED`, set the issue **done**. (GitHub only auto-closes on a merge
 into the default branch, so close it explicitly anyway; closing an
 already-closed issue is harmless.) Otherwise escalate.
@@ -340,9 +370,9 @@ failed merge:
 ## Guardrails
 
 - Never merge a **high** or **critical** change, and never lower a
-  criticality rating.
+  criticality rating yourself. Only a fresh Step 4 after a change can.
 - Spawn agents only where a step names one. Make small edits to the summary
-  yourself; an executor spawned outside Steps 2, 3, 5 and 6 would add commits
+  yourself; an executor spawned outside Steps 2, 3, 5, 6 and 7 would add commits
   nobody reviews.
 - Never skip the reviewer, even for trivial changes. Skip Verify only when
   `SKIP_VERIFY` is set.

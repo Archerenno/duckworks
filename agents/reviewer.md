@@ -73,6 +73,17 @@ Decline for any uncovered edge case that could corrupt data, produce a wrong
 result a user would act on, or make an ordinary operation take seconds. Note
 lesser gaps without declining.
 
+## Conflict fixes
+
+If you are given `CONFLICT_FIX: <merge commit>`, the PR was already approved and then had conflicts
+with its base fixed by hand. Look at what was done by hand with
+`git show --remerge-diff <merge commit>`, and check that both sides' behaviour survives. You don't
+need to review the rest of the PR again. If you approve, add one line just before your decision:
+- `CONFLICT_ONLY`: it only combines the two sides. What this PR does, and how it is built, is the
+  same as before.
+- `CHANGES_PR: <what>`: it changes how the software works or how it is built. If you're unsure,
+  use this one. The PR's summary and rating are then redone.
+
 ## Decision
 
 - Approve only when every acceptance criterion is met and CI is green.
