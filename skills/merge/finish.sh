@@ -15,6 +15,42 @@ for d in "${CLAUDE_PROJECT_DIR:-.}" . "$main_dir"; do
 done
 [ "$staged" = yes ] || die "stage marker is not finish-cleanup: do Step 0 first"
 
+# Stops a merge that the rating doesn't cover: code changed after it was given, or it is high or
+# critical without its approval. Bringing the base in cleanly doesn't count as a change. A merge
+# whose conflicts were resolved by hand does.
+trusted='(.authorAssociation | IN("OWNER","MEMBER","COLLABORATOR"))'
+check_rating() { # <pr> <summary> <base>
+  local pr=$1 summary=$2 base=$3 at=HEAD text levels level rated since plain merged changed n
+  if ! git cat-file -e "HEAD:$summary" 2>/dev/null; then
+    # An earlier run removed it. What it said still counts.
+    at=$(git log -1 --format=%H --diff-filter=D "origin/$base..HEAD" -- "$summary")
+    [ -n "$at" ] || die "no summary at $summary"
+    at="$at^"
+  fi
+  text=$(git show "$at:$summary" | tr -d '\r')
+  # If there are several, the highest counts.
+  levels=$(sed -nE 's/^[-*[:space:]]*[Cc]riticality:[*[:space:]]*([A-Za-z]+).*/\1/p' <<<"$text" | tr 'A-Z' 'a-z')
+  level=""; for n in low med high critical; do if grep -qx "$n" <<<"$levels"; then level=$n; fi; done
+  [ -n "$level" ] || die "RERATE: $summary has no 'Criticality: low|med|high|critical' line"
+  rated=$(sed -nE 's/^[-*[:space:]]*Rated:[^0-9a-f]*([0-9a-f]{7,40}).*/\1/p' <<<"$text" | tail -1)
+  # Summaries from before the Rated line existed: the commit that last set the rating.
+  [ -n "$rated" ] || rated=$(git log -1 --format=%H -G'[Cc]riticality:' "$at" -- "$summary")
+  git merge-base --is-ancestor "$rated" "$at" 2>/dev/null || die "RERATE: the rated commit $rated is not on this branch"
+  plain=$(git -c core.quotepath=off log --no-merges --name-only --format= HEAD "^$rated" "^origin/$base") || die "can't list the changes since the rating"
+  merged=$(git -c core.quotepath=off log --merges --remerge-diff --name-only --format= HEAD "^$rated" "^origin/$base") || die "can't check merges since the rating (needs git 2.35 or later)"
+  changed=$(printf '%s\n' "$plain" "$merged" | grep -vE '^(docs/|plan/|README\.md$|$)' | sort -u || true)
+  [ -z "$changed" ] || die "RERATE: changed after it was rated $level: $(tr '\n' ' ' <<<"$changed")"
+  case "$level" in low|med) return 0;; esac
+  since=$(git log -1 --format=%ct -G'([Cc]riticality|Rated):' "$at" -- "$summary")
+  if [ "$level" = high ]; then
+    n=$(gh pr view "$pr" --json comments --jq "[.comments[] | select((.body | startswith(\"Formal review: approved\")) and $trusted and (.createdAt | fromdateiso8601) > $since)] | length") || die "can't read PR #$pr"
+    [ "$n" -gt 0 ] || die "NOT_APPROVED: rated high, with no 'Formal review: approved' comment since the rating"
+  else
+    n=$(gh pr view "$pr" --json author,reviews --jq ".author.login as \$me | [.reviews[] | select(.state == \"APPROVED\" and .author.login != \$me and $trusted and (.submittedAt | fromdateiso8601) > $since)] | length") || die "can't read PR #$pr"
+    [ "$n" -gt 0 ] || die "NOT_APPROVED: rated critical, with no approval from another developer since the rating"
+  fi
+}
+
 case "${1:-}" in
 prepare)
   pr=$2 plan=$3 summary=$4 base=$5
@@ -32,6 +68,7 @@ prepare)
     git merge --abort
     die "MERGE_CONFLICT with $base in: $(tr '\n' ' ' <<<"$files")- merge undone"
   fi
+  check_rating "$pr" "$summary" "$base"
   # Checks run before the working files go, so a failure leaves the plan for a revision.
   check=$(sed -n 's/^- Check:[[:space:]]*\([^#]*\).*/\1/p' .claude/workflow.md 2>/dev/null | head -1 | sed 's/[[:space:]]*$//')
   if [ -n "$check" ]; then
@@ -47,7 +84,7 @@ prepare)
   git push -q
   draft=$(gh pr view "$pr" --json isDraft --jq .isDraft) || die "can't read PR #$pr"
   if [ "$draft" = "true" ]; then gh pr ready "$pr"; fi
-  echo "READY: now run  gh pr merge $pr --merge";;
+  echo "READY: now run  gh pr merge $pr --merge --match-head-commit $(git rev-parse HEAD)";;
 teardown)
   pr=$2 branch=$3 base=$4 worktree=$5
   [ "$(gh pr view "$pr" --json state --jq .state)" = "MERGED" ] || die "PR #$pr is not MERGED"

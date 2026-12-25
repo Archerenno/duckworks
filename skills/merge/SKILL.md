@@ -131,7 +131,7 @@ you can't confirm a fact has a home, stop and flag it instead of deleting.
 From the feature worktree:
 `bash .claude/skills/merge/finish.sh prepare <pr> <plan path> <summary path> <base>`
 
-It merges the base in, runs the project's `- Check:` command from
+It merges the base in, checks that the rating covers the code, runs the project's `- Check:` command from
 `.claude/workflow.md`, deletes this feature's plan and summary with `git rm`,
 pushes, and takes the PR out of draft. If it stops, fix the cause it names and
 don't work around it, then run it again.
@@ -154,9 +154,20 @@ undone a conflicting merge. In the pipeline, stop and return
 `MERGE_CONFLICT: <files or failing tests>`. Otherwise tell the human, and
 suggest `/execute` on the same branch to merge the base in, followed by a review.
 
+**If it reports `RERATE`**, code changed after the PR was rated, so nobody knows whether it still
+may merge. Never edit the `Rated:` or `Criticality:` line to get past this. In the pipeline, stop
+and return `RERATE: <reason>`. Otherwise tell the human, and suggest a review and then
+`/summarize` on the same branch.
+
+**If it reports `NOT_APPROVED`**, the PR is high or critical and its approval is missing, or is
+older than the rating. In the pipeline, stop and return `NOT_APPROVED: <reason>`, and never post
+an approval. Otherwise follow the Preconditions above.
+
 ## Step 3 — Merge
 
-Run `gh pr merge <pr> --merge` yourself, and confirm the state is `MERGED`
+Run the exact `gh pr merge` command that `prepare` printed. Its `--match-head-commit` makes GitHub
+refuse if anything was pushed since the check; if so, run `prepare` again. In epic modes, which
+skip `prepare`, run `gh pr merge <pr> --merge`. Do it yourself, and confirm the state is `MERGED`
 with `gh pr view <pr> --json state`. Never infer it from an exit code.
 
 ## Step 4 — Teardown
