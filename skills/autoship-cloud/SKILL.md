@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Read `.claude/skills/autoship/SKILL.md` and follow it with `MODE=cloud` and
 `SKIP_VERIFY` set, except where this file says otherwise. You take one issue from
-plan to a rated PR. **You never merge**: `/autoship-land` does that on the
+plan to a rated PR. **You never merge**: `/autoship-land` tests it and does that on the
 human's laptop.
 
 If `CLAUDE_CODE_REMOTE` isn't `true`, this isn't a cloud session. Stop, and tell
@@ -79,6 +79,9 @@ latest one is `<reviewed>` below.
 laptop, so put the table rows behind them under `Needs Verify` below. If a
 criterion has no `browser` or `cli` row, escalate as usual.
 
+**Step 6, labels.** Run `ready-label.sh` with `rate` instead of `on`. The PR isn't ready for the
+human until the laptop has tested it, and `/autoship-land` adds `review:ready` then.
+
 **Step 7** is replaced by this:
 
 1. Append this to the end of the summary, then commit and push it:
@@ -96,7 +99,9 @@ criterion has no `browser` or `cli` row, escalate as usual.
 2. **low / med:** set the issue to `status:built` (remove other `status:*`) and
    comment `Built in the cloud, rated <level>: PR #<pr>. Run /autoship-land <n> to
    merge it.`
-3. **high / critical:** set **needs review** and comment, as in the normal Step 7.
+3. **high / critical:** also set the issue to `status:built`, so that the laptop tests it before
+   the human spends time on it. Comment `Built in the cloud, rated <level>: PR #<pr>. Run
+   /autoship-land <n> to test it on the laptop. Then it needs your review.`, with the one-line reason.
 4. Confirm that `git status` is clean and the branch matches `origin/feat/<slug>`.
 
 **If the human asks for changes**, with `--change` or later in this session, or answers what
@@ -129,5 +134,5 @@ Never approve or merge the PR here, even if asked: say that it is done from the 
 **Escalation** is unchanged, but push every commit first.
 
 **Final report** is unchanged, except that the PR is never merged. Say what to run
-next: `/autoship-land <n>` for low or med, a formal review and then
-`/finish-cleanup` for high or critical.
+next: `/autoship-land <n>`. For high or critical, a formal review and then
+`/finish-cleanup` come after that.
