@@ -101,7 +101,8 @@ criterion has no `browser` or `cli` row, escalate as usual.
 
 **If the human asks for changes**, with `--change` or later in this session, or answers what
 blocked the issue:
-1. Set it to `status:cloud`. Fetch, and bring the worktree up to `origin/feat/<slug>`:
+1. Set it to `status:cloud`, and run `bash .claude/skills/merge/ready-label.sh off <pr>` if there is
+   a PR, so nobody reviews it while it changes. Fetch, and bring the worktree up to `origin/feat/<slug>`:
    another session may have worked on it since.
 2. If the plan or summary is missing from the branch, a merge got part-way. Restore it from
    the commit before the one that removed it, and push. If there never was a plan (the PR

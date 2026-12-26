@@ -268,6 +268,10 @@ Things to know:
 
 - Labels show where an issue is: `status:cloud` (being built), `status:built` (ready to land),
   `status:review` (high or critical, waiting for your review).
+- A PR labelled `review:ready` has a summary and rating that cover its latest code, so it's worth your time now. The
+  label comes off when the pipeline starts changing the PR, and returns once it has been rated again. List them with
+  `gh pr list --label review:ready`. `skills/merge/ready-label.sh` checks this with the same rules as the merge. It
+  doesn't notice code you push by hand until the pipeline next works on the PR, though the merge still refuses it.
 - An issue that is too large is split by a local agent, then its tasks are built in the cloud as their
   dependencies merge, and a local agent closes the epic. Give it an epic's number to resume one.
 - A cloud session that hasn't finished after 4 hours is reported, not stopped (`--hours` changes this). To start
