@@ -164,7 +164,7 @@ Each summary's manual testing table tags every row with a `Mode`: `browser`, `cl
 
 **Skipping it:** `/autoship 12 --skip-verify` (or `/autoship-parallel … --skip-verify`) skips Verify for that run. To turn it off for a whole project, add `- Verify: off` to the project's `## Local verification setup` section. Skipping only costs you something for criteria that no automated test covers; the thorough reviewer then has to check those from the code.
 
-Setup per project: add a `## Local verification setup` section to the top of `docs/TESTING_AND_EVALUATION.md` (start command, readiness check, base URL, allowed hosts, test accounts). The format is in `skills/verify/SKILL.md`. That file holds only the setup and a pointer: the manual tests live in `docs/manual-tests/`, one unnumbered file per feature, so open PRs don't conflict over them. For unattended runs, keep Chrome open with the extension connected, name the browser on a `- Browser:` line if you have several connected, and restrict its site permissions to your local dev hosts, since it runs with your real sign-ins.
+Setup per project: add a `## Local verification setup` section to the top of `docs/TESTING_AND_EVALUATION.md` (start command, readiness check, base URL, allowed hosts, test accounts, and optionally real services it may use within a limit, and kinds of check to leave out). The format is in `skills/verify/SKILL.md`. That file holds only the setup and a pointer: the manual tests live in `docs/manual-tests/`, one unnumbered file per feature, so open PRs don't conflict over them. For unattended runs, keep Chrome open with the extension connected, and restrict its site permissions to your local dev hosts, since it runs with your real sign-ins.
 
 ### Large features → epics
 
