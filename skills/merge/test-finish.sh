@@ -41,6 +41,13 @@ printf 'one\ntheirs\nagain\nmine\nend\n' > docs/TODO.md; git add -A; git commit 
 prepare; ok "then prepare finishes" '[ $code = 0 ] && grep -q READY <<<"$out"'
 ok "with the plan and summary deleted and pushed" '[ ! -e plan/x.md ] && [ ! -e docs/summaries/PR1_x.md ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/feat/x)" ]'
 
+# The session can have started in a worktree that is neither this one nor the first.
+setup; echo x > src/b.txt; commit feature; git worktree add -q ../s main 2>/dev/null || git worktree add -q -b s ../s
+mkdir -p ../s/.claude/state; mv .claude/state/current-stage-test ../s/.claude/state/current-stage-other
+prepare; ok "another session's marker doesn't count" '[ $code = 1 ] && grep -q "stage marker" <<<"$out"'
+mv ../s/.claude/state/current-stage-other ../s/.claude/state/current-stage-test
+prepare; ok "the marker is found in the worktree the session started in" '[ $code = 0 ] && grep -q READY <<<"$out"'
+
 setup; echo mine > src/a.txt; echo mine > README.md; commit feature
 on_base "echo theirs > src/a.txt; echo theirs > README.md" base1
 prepare; ok "a code conflict reports MERGE_CONFLICT with every file" 'grep -q "MERGE_CONFLICT.*README.md src/a.txt" <<<"$out"'
