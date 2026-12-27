@@ -51,8 +51,9 @@ if (db) { // --- standing in for a command
     const at = (h) => { const d = new Date(Date.now() + h * 3600e3); return d.toLocaleString('en-US', { month: 'short' }) + ' ' + d.getDate() + ', ' + (d.getHours() % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (d.getHours() < 12 ? 'am' : 'pm'); };
     console.log(JSON.stringify({ result: u ? 'Current session: ' + u[0] + '% used · resets ' + at(3) + ' (x)\nCurrent week (all models): ' + u[1] + '% used · resets ' + at(80) + ' (x)' : 'nope' }));
   } else if (a[0] === '--cloud') {
-    const n = /ARGUMENTS: (\d+) --resume$/.exec(a[1])[1];
-    s.log.push('cloud ' + n);
+    const [, n, change] = /ARGUMENTS: (\d+) --resume(?: --change\n\nThe human asks for this change:\n([^]+))?$/.exec(a[1]);
+    s.log.push((change ? 'change ' : 'cloud ') + n + (change ? ': ' + change : ''));
+    if (change) { s.issues[n].result = 'built'; s.issues[n].landBlocks = false; }
     if (s.cloudFails) { save(); process.exit(1); }
     if (s.once && s.log.filter((l) => l === 'cloud ' + n).length > 1) s.issues[n].result = 'built';
     s.issues[n].building = 6;
@@ -87,7 +88,7 @@ function scenario(name, issues, args, check, { human, ...extra } = {}) {
   const f = path.join(tmp, 'db.json');
   for (const i of Object.values(issues)) { i.labels = i.labels || []; i.body = i.body === undefined ? 'Depends on: none' : i.body; }
   fs.writeFileSync(f, JSON.stringify({ issues, log: [], human: human || {}, ...extra }));
-  const r = spawnSync(process.execPath, [path.join(__dirname, 'run.js'), ...args, ...(human ? [] : ['--no-wait'])], { encoding: 'utf8', timeout: 60000, env: { ...process.env, AUTOSHIP_TEST: __filename, AUTOSHIP_DB: f } });
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'run.js'), ...args, ...(human && !extra.quit ? [] : ['--no-wait'])], { encoding: 'utf8', timeout: 60000, env: { ...process.env, AUTOSHIP_TEST: __filename, AUTOSHIP_DB: f } });
   const s = JSON.parse(fs.readFileSync(f, 'utf8')), out = r.stdout + r.stderr;
   if (r.status !== null && check(s, out, r.status)) console.log('ok    ' + name);
   else { fails++; console.log('FAIL  ' + name + '\n' + out + '\n' + JSON.stringify(s)); }
@@ -119,6 +120,16 @@ scenario('merges a PR the human approves, then starts what depended on it', { 1:
 scenario('lands a PR again after the human asks for changes', { 1: { result: 'review' } }, ['1'], (s) => seq(s) === 'cloud 1 | /autoship-land 1', H({ when: 'review', label: 'cloud' }));
 scenario('retries a blocked issue when asked', { 1: { result: 'blocked' } }, ['1'], (s) => s.log[1] === 'cloud 1' && s.log.length >= 2, { ...H({ when: 'blocked', say: 'add 1' }), human: { 1: { looks: 0, when: 'blocked', say: 'add 1' } }, once: true });
 scenario("sending an issue back to the start isn't mistaken for a split", { 1: { result: 'blocked' } }, ['1'], (s) => !seq(s).includes('split') && s.log[1] === 'cloud 1', { ...H({ when: 'blocked', label: 'brief' }), once: true });
+const change = (n, t) => 'change ' + n + ' ' + JSON.stringify(t);
+scenario('sends a PR under review back to a new cloud session, word for word', { 1: { labels: ['status:review'] } }, ['1'], (s) => seq(s) === 'change 1: fix "a" & %b%\n| c | /autoship-land 1', H({ when: 'review', say: change(1, 'fix "a" & %b%\n| c') }));
+scenario('sends back an issue whose merge was blocked, then lands it again', { 1: { landBlocks: true } }, ['1'], (s) => seq(s) === 'cloud 1 | /autoship-land 1 | change 1: fix | /autoship-land 1', H({ when: 'blocked', say: change(1, 'fix') }));
+scenario("takes a change for an issue that isn't in the run", { 1: { result: 'review' }, 7: { labels: ['status:blocked'] } }, ['1'], (s) => s.log.includes('change 7: fix') && s.issues[7].done, H({ when: 'review', say: change(7, 'fix') + '\napprove 1' }));
+scenario('holds a change until the current build ends, and merges nothing before it', { 1: {} }, ['1'], (s, o) => seq(s) === 'cloud 1 | change 1: a\n\nb | /autoship-land 1' && /still building/.test(o), H({ when: 'cloud', say: change(1, 'a') + '\n' + change(1, 'b') }));
+scenario('sends a change even while new builds are paused', { 1: { labels: ['status:review'] } }, ['1'], (s) => seq(s) === 'change 1: fix | /autoship-land 1', H({ when: 'review', say: 'max 0\n' + change(1, 'fix') }));
+scenario('says so when the issue has already merged', { 1: { result: 'review' }, 2: { done: true } }, ['1'], (s, o) => !seq(s).includes('change') && /#2 NEEDS YOU: the change was not sent, because this is already closed/.test(o), H({ when: 'review', say: change(2, 'fix') + '\napprove 1' }));
+scenario('puts the label back if a change cannot be sent', { 1: { labels: ['status:review'] }, 2: { labels: ['status:review'] } }, ['1', '2'], (s, o) => /change was not sent/.test(o) && s.issues[1].done, { cloudFails: true, human: { 1: { looks: 0, when: 'review', say: change(1, 'fix') }, 2: { looks: -20, when: 'review', say: 'approve 1\napprove 2' } } });
+scenario("never merges a built PR whose change couldn't be sent", { 1: { labels: ['status:cloud'], building: 12 }, 2: { labels: ['status:review'] } }, ['1', '2'], (s, o) => !seq(s).includes('land') && s.issues[1].labels.join() === 'status:blocked' && /change was not sent/.test(o),
+  { cloudFails: true, human: { 1: { looks: 0, when: 'cloud', say: change(1, 'fix') }, 2: { looks: -30, when: 'review', say: 'approve 2' }, }, quit: 1 });
 scenario('adds an issue to a run', { 1: { result: 'review' }, 5: {} }, ['1'], (s) => s.log.includes('cloud 5') && s.log.includes('/autoship-land 5') && s.issues[1].done, { human: { 1: { looks: 0, when: 'review', say: 'add 5\napprove 1' } } });
 const raise = (n) => ({ human: { 1: { looks: 0, when: 'review', say: 'max ' + n + '\nadd 2\nadd 3\nadd 4\napprove 1' } } });
 scenario('raises --max during a run', { 1: { result: 'review' }, 2: {}, 3: {}, 4: {} }, ['1', '--max', '1'], (s) => s.most === 3 && s.issues[4].done, raise(3));
@@ -164,7 +175,13 @@ scenario('rejects bad arguments', { 1: {} }, ['1', '--nope'], (s, o, code) => co
   check('--next waits for what needs the human', /^\* .*#1 NEEDS YOU: ready for your review/m.test(r.stdout) && !/ended/.test(r.stdout), r.stdout + r.stderr);
   r = call('2');
   check('a second run is refused', r.status === 1 && /already active/.test(r.stderr), r.stdout + r.stderr);
-  call('--approve', '1');
+  const send = (t) => spawnSync(process.execPath, [js, '--change', '1'], { encoding: 'utf8', env, timeout: 30000, input: t });
+  r = send('  ');
+  check('--change needs a request', r.status === 1 && /Say what to change/.test(r.stderr), r.stdout + r.stderr);
+  r = send('two\nlines');
+  check('--change is passed on', r.status === 0 && /Passed on/.test(r.stdout), r.stdout + r.stderr);
+  for (let i = 0; i < 200 && !fs.readFileSync(f, 'utf8').includes('change 1: two'); i++) await sleep(20);
+  check('--change reaches the cloud session', JSON.parse(fs.readFileSync(f, 'utf8')).log.includes('change 1: two\nlines'), fs.readFileSync(f, 'utf8'));
   r = call('--next');
   check('--next then reports the merge, without repeating', /^\* .*#1 done/m.test(r.stdout) && !/ready for your review/.test(r.stdout), r.stdout + r.stderr);
   await ended;

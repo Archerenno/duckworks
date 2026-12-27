@@ -115,7 +115,7 @@ You can also run parts by hand: `/execute` to revise a PR, `/summarize`, `/verif
 - **critical** (team projects only): stops before merging and marks the PR ready for review. It needs a GitHub approval from a second developer who isn't the author.
 - Any stage that blocks: stops and labels the issue `status:blocked`, with a comment saying why.
 
-Either way it sends a push notification and prints `CRITICALITY: ...` at the end. Finish-cleanup refuses to merge high or critical PRs without their review.
+Either way it sends a push notification and prints `CRITICALITY: ...` at the end. Finish-cleanup refuses to merge high or critical PRs without their review. Its script (`skills/merge/finish.sh`) checks this, and also refuses if code changed after the PR was rated. The pipeline then reviews, summarizes and rates it again, and the new rating decides. Fixing a merge conflict in code only needs a new review, unless the reviewer finds that it changed how the software works or is built.
 
 Every PR opens as a draft. Only **critical** PRs come out of draft for review. The rest stay in draft until finish-cleanup takes them out just before it merges.
 
@@ -243,8 +243,11 @@ Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's no
   your account. They need enough issues queued to have something to build.
 - When one is built, a local agent checks the PR, runs Verify if needed, merges it and exits. They run one at a
   time. `--verify` tests every PR in Chrome first.
-- Claude tells you in the chat when an issue needs you. Ask questions there, approve a PR, or say what to change:
-  changes go back to that issue's cloud session.
+- Claude tells you in the chat when an issue needs you. Ask questions there, approve a PR, or say what to change.
+- A change starts a **new** cloud session on the same branch and PR. It reads the plan, summary and code from the
+  branch, so it works for PRs built on the laptop or blocked during the merge too. It starts at once, even if every
+  slot is taken. After every change it is reviewed, summarized and
+  rated again, so a high one can come back as med and merge by itself.
 - An issue that is waiting for you holds up only the issues that depend on it. They start once it has merged.
 
 **Running it is your approval to merge everything it rates low or med.** High and critical PRs wait for you.
@@ -269,7 +272,10 @@ Things to know:
   dependencies merge, and a local agent closes the epic. Give it an epic's number to resume one.
 - A cloud session that hasn't finished after 4 hours is reported, not stopped (`--hours` changes this). To start
   it again, change its label from `status:cloud` to `status:brief` and rerun the command. Pushed work is kept.
-- To retry a blocked issue, fix the cause and tell the chat to try it again.
+- To retry a blocked issue, fix the cause and tell the chat to try it again, or tell it what to change.
+- A merge that failed can leave a worktree on your laptop that is older than the PR. The next attempt replaces it, and
+  keeps any unpushed commits on a local `old/...` branch. It stops instead if those commits, or uncommitted changes,
+  include work of yours.
 - `gh issue` and `gh pr` are blocked in cloud sessions, so `skills/autoship-cloud/gh.sh` does the same jobs over
   GitHub's REST API. If you change a skill to use a new `gh` option, add it there too.
 
