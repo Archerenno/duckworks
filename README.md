@@ -164,7 +164,7 @@ Each summary's manual testing table tags every row with a `Mode`: `browser`, `cl
 
 **Skipping it:** `/autoship 12 --skip-verify` (or `/autoship-parallel … --skip-verify`) skips Verify for that run. To turn it off for a whole project, add `- Verify: off` to the project's `## Local verification setup` section. Skipping only costs you something for criteria that no automated test covers; the thorough reviewer then has to check those from the code.
 
-Setup per project: add a `## Local verification setup` section to the top of `docs/TESTING_AND_EVALUATION.md` (start command, readiness check, base URL, allowed hosts, test accounts). The format is in `skills/verify/SKILL.md`. That file holds only the setup and a pointer: the manual tests live in `docs/manual-tests/`, one unnumbered file per feature, so open PRs don't conflict over them. For unattended runs, keep Chrome open with the extension connected, and restrict its site permissions to your local dev hosts, since it runs with your real sign-ins.
+Setup per project: add a `## Local verification setup` section to the top of `docs/TESTING_AND_EVALUATION.md` (start command, readiness check, base URL, allowed hosts, test accounts, and optionally real services it may use within a limit, and kinds of check to leave out). The format is in `skills/verify/SKILL.md`. That file holds only the setup and a pointer: the manual tests live in `docs/manual-tests/`, one unnumbered file per feature, so open PRs don't conflict over them. For unattended runs, keep Chrome open with the extension connected, and restrict its site permissions to your local dev hosts, since it runs with your real sign-ins.
 
 ### Large features → epics
 
@@ -213,7 +213,7 @@ Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's no
 | Where | What runs |
 |---|---|
 | Cloud: `/autoship-cloud 12` | Plan, build, review, summary and rating, up to a finished draft PR |
-| Laptop: a short-lived local agent | Verify when a PR needs it, then the merge, one PR at a time |
+| Laptop: a short-lived local agent | Verify, then the merge (or, for a high one, your review), one PR at a time |
 
 **Set up once per project**
 
@@ -241,8 +241,9 @@ Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's no
 
   Both stay under the 5-hour limit (aiming for about 92%), build 10 at once at most, and count everything else on
   your account. They need enough issues queued to have something to build.
-- When one is built, a local agent checks the PR, runs Verify if needed, merges it and exits. They run one at a
-  time. `--verify` tests every PR in Chrome first.
+- When one is built, a local agent tests the PR with [Verify](#automated-manual-testing-verify-pr), then merges it, or
+  hands it to you if it is high or critical. They run one at a time, so keep Chrome open with the extension connected.
+  Without it, a PR with browser rows waits, and isn't merged untested. Connect Chrome and tell the chat to try it again. `--skip-verify` skips the testing.
 - Claude tells you in the chat when an issue needs you. Ask questions there, approve a PR, or say what to change.
 - A change starts a **new** cloud session on the same branch and PR. It reads the plan, summary and code from the
   branch, so it works for PRs built on the laptop or blocked during the merge too. It starts at once, even if every
@@ -268,6 +269,12 @@ Things to know:
 
 - Labels show where an issue is: `status:cloud` (being built), `status:built` (ready to land),
   `status:review` (high or critical, waiting for your review).
+- Every rated PR is labelled with its rating: `criticality:low`, `med`, `high` or `critical`.
+- A PR labelled `review:ready` is high or critical and waits only for you: its summary and rating cover its latest code,
+  Verify has run, and it didn't conflict with the base when it was labelled. Low and med PRs never get it. The label comes off when the
+  pipeline starts changing the PR, for example to fix a conflict, and returns once that is fixed and reviewed. List them
+  with `gh pr list --label review:ready`. `skills/merge/ready-label.sh` sets it. It doesn't notice new conflicts, or code
+  you push by hand, until the pipeline next works on the PR.
 - An issue that is too large is split by a local agent, then its tasks are built in the cloud as their
   dependencies merge, and a local agent closes the epic. Give it an epic's number to resume one.
 - A cloud session that hasn't finished after 4 hours is reported, not stopped (`--hours` changes this). To start
