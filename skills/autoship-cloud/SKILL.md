@@ -27,13 +27,16 @@ the human to use `/autoship` or to start this from a terminal (see the README).
   > run `bash .claude/skills/autoship-cloud/gh.sh` with the same arguments
   > instead. Push after every commit, because this machine can be reclaimed and
   > unpushed work is lost.
-- **Nobody is watching.** Never ask a question. If `- Team:` is missing, assume
+- **Nobody is watching.** Never ask a question, with a tool or in your reply: it would wait
+  forever. Make a safe, reversible choice and record it as an `ASSUMED:` line, or follow
+  "If only the human can decide" below. If `- Team:` is missing, assume
   `team`. If there is no PushNotification tool, skip the notification.
 - **Don't end your turn while work remains**, except to wait for a running agent.
 
 ## Changes to the steps
 
-**First**, once Step 0 has passed, comment on the issue so the human can find you. Use the output of
+**First**, once Step 0 has passed, comment on the issue so the human can find you, with
+`--change` too: a change runs in a new session, so an older link is the wrong one. Use the output of
 `echo "Cloud session: https://claude.ai/code/${CLAUDE_CODE_REMOTE_SESSION_ID/#cse_/session_}"`.
 
 **Step 0.** After the fetch, stop without changing anything if:
@@ -125,6 +128,14 @@ blocked the issue:
    `autoship` Step 7 instead. On `CONFLICT_ONLY` the summary and rating stay as they are.
 5. Replace the handoff section, or add it if a laptop build left none, so `Reviewed` is the
    new commit. In the Step 7 comment, give both ratings, e.g. `Rated med (was high): <why>`.
+
+**If only the human can decide**, e.g. the issue contradicts itself, or every choice is costly
+to undo:
+1. Push every commit.
+2. Comment on the issue, starting with `Question:`. The human sees only this text, in another
+   chat, so give the background in a sentence or two, the choices, and which one you'd pick.
+   Make it your last comment on the issue.
+3. Then set the issue **blocked** and stop. The answer comes as a `--change`, to a new session.
 
 If it can't be reproduced here (e.g. tests that fail only on the laptop), don't guess at a fix:
 escalate, and say what you ran and what passed.
