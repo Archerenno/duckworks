@@ -86,14 +86,15 @@ echo ".claude/state/" >> .gitignore
 ```
 
 1. **If you already had a `.claude/settings.json`**, copy the `hooks` block from Duckworks' one into it.
-   Without it the merge guard is off.
+   Without it the merge guard is off, and cloud sessions can get stuck on questions.
 2. Create `.claude/workflow.md` with your settings:
    ```markdown
    - Team: solo
    - Check: npm run lint && npm test
    ```
 3. Commit `.claude/` and push it. Each issue is built in its own git worktree, which only has committed files.
-4. Restart Claude Code, then check the guard: `bash .claude/hooks/test-guard-merge.sh`.
+4. Restart Claude Code, then check the hooks: `bash .claude/hooks/test-guard-merge.sh` and
+   `bash .claude/hooks/test-cloud-no-questions.sh`.
 
 ## Your first run
 
@@ -249,6 +250,11 @@ Each issue gets its own machine (about 4 CPUs and 16 GB). It uses your plan's no
   branch, so it works for PRs built on the laptop or blocked during the merge too. It starts at once, even if every
   slot is taken. After every change it is reviewed, summarized and
   rated again, so a high one can come back as med and merge by itself.
+- Cloud sessions don't wait for answers. They make safe choices themselves and record them. If only you can decide,
+  the session stops, and its question appears in this chat. Answer there and a new session carries on. A hook
+  (`hooks/cloud-no-questions.sh`) refuses questions asked any other way.
+- If a build shows no commits or comments for 45 minutes, the chat says so and links its session. It may be stuck, or
+  just busy.
 - An issue that is waiting for you holds up only the issues that depend on it. They start once it has merged.
 
 **Running it is your approval to merge everything it rates low or med.** High and critical PRs wait for you.
