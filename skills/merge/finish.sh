@@ -45,7 +45,7 @@ prepare)
   if ! git merge --no-edit "origin/$base"; then
     files=$(git -c core.quotepath=off diff --name-only --diff-filter=U)
     [ -n "$files" ] || die "merging $base failed without a conflict: see git's message above"
-    if [ -z "$(grep -vE '^(docs/|README\.md$)' <<<"$files" || true)" ]; then
+    if [ -z "$(grep -vE '^(docs/|README\.md$|plan/[^/]+\.md$)' <<<"$files" || true)" ]; then
       die "DOCS_CONFLICT with $base in: $(tr '\n' ' ' <<<"$files")- resolve these yourself, commit, then run prepare again"
     fi
     git merge --abort

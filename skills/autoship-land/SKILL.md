@@ -43,9 +43,10 @@ with the reason, so nobody waits on it. An issue that isn't labelled
    fails:
    - Its issue, PR, branch and base match what you found.
    - The `Criticality:` line in section 1 gives a level.
-   - Nothing but docs changed after the review. `Reviewed:` must be an ancestor
-     of the branch, and this must print nothing:
-     `git diff --name-only <reviewed> HEAD | grep -vE '^(docs/|README\.md$)'`
+   - The review still covers the code. Run this in the worktree:
+     `bash .claude/skills/merge/reviewed.sh <summary path> <base>`. If it prints `STOP`, skip
+     the issue with that reason. Go by its answer, not by your own diff: merging the base in
+     brings files the review didn't see, and that is fine.
 4. **Verify.** Set the issue **in progress** and spawn a `verifier` as in `autoship` Step 5.
    Leave it out only if the table has no `browser` or `cli` rows, or an earlier
    `Verification run` passed and only docs changed since its commit. Also leave it out if

@@ -53,6 +53,14 @@ on_base "echo theirs > src/a.txt; echo theirs > README.md" base1
 prepare; ok "a code conflict reports MERGE_CONFLICT with every file" 'grep -q "MERGE_CONFLICT.*README.md src/a.txt" <<<"$out"'
 ok "and undoes the merge" '[ ! -f .git/MERGE_HEAD ] && [ -z "$(git status --porcelain)" ]'
 
+setup; echo mine > plan/MASTER.md; commit feature
+on_base "mkdir -p plan; echo theirs > plan/MASTER.md" base1
+prepare; ok "a conflict in a shared plan is left open to resolve too" 'grep -q "DOCS_CONFLICT.*plan/MASTER.md" <<<"$out" && [ -f .git/MERGE_HEAD ]'
+
+setup; mkdir -p plan/epics/e; echo mine > plan/epics/e/scope.md; commit feature
+on_base "mkdir -p plan/epics/e; echo theirs > plan/epics/e/scope.md" base1
+prepare; ok "but not one in an epic's plan" 'grep -q "STOP: MERGE_CONFLICT.*plan/epics/e/scope.md" <<<"$out"'
+
 setup; mkdir -p other/docs; echo mine > other/docs/a.md; commit feature
 on_base "mkdir -p other/docs; echo theirs > other/docs/a.md" base1
 prepare; ok "a docs folder elsewhere is not treated as docs" 'grep -q "STOP: MERGE_CONFLICT" <<<"$out"'

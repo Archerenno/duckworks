@@ -136,7 +136,7 @@ It merges the base in, checks that the rating covers the code, runs the project'
 pushes, and takes the PR out of draft. If it stops, fix the cause it names and
 don't work around it, then run it again.
 
-**If it reports `DOCS_CONFLICT`:** only `docs/` and `README.md` conflict, and
+**If it reports `DOCS_CONFLICT`:** only `docs/`, `README.md` and files directly in `plan/` conflict, and
 the merge is left open for you. Always resolve it yourself, however many times
 it happens, even if your prompt says not to resolve conflicts:
 - Keep every fact from both sides, but end up with **one** correct version of
