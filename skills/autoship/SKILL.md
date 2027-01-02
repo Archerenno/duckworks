@@ -272,7 +272,7 @@ developer other than the author.
 It adds `criticality:<level>` to every PR. On a high or critical one it also adds `review:ready`, which
 tells the human to review it now. Low and med PRs never get that one. If it prints `NOT READY`, it has
 taken `review:ready` off. Fix the reason and run it again:
-- `CONFLICTS`, only in `docs/` or `README.md`: merge `origin/<base>` in, resolve them yourself and push.
+- `CONFLICTS`, only in `docs/`, `README.md` or `plan/*.md` (not `plan/epics/`): merge `origin/<base>` in, resolve them yourself and push.
 - `CONFLICTS` in other files: have an `executor` fix them as in Step 7, then **review the conflict fix**.
 - `CONFLICT_UNREVIEWED` or `RERATE`: do what Step 7 says for it.
 
@@ -290,7 +290,7 @@ developer. Finish & Cleanup checks for both before it will merge.
 `.claude/skills/merge/SKILL.md`, giving it the PR number, summary path, plan
 path, issue id, and this exact line:
 `PIPELINE AUTHORIZATION: criticality=<low|med> assigned by /autoship for <issue-id>; the human pre-approved merging at this criticality.`
-**Conflicts only in `docs/` or `README.md` never block a task**, however often
+**Conflicts only in `docs/`, `README.md` or `plan/*.md` (not `plan/epics/`) never block a task**, however often
 they happen. The merger resolves them itself, with no executor and no reviewer
 round. Don't check for conflicts first, and never tell the merger to leave
 them: that turns a one-cent fix into a build and a review.
